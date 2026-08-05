@@ -31,7 +31,7 @@
 //! }
 //! ```
 //!
-//! Any type that implements the `Store` trait (or it's optimized `StorePacked` variant) can be used
+//! Any type that implements the `Store` trait (or its optimized `StorePacked` variant) can be used
 //! in storage.  This type can simply be derived using `#[derive(Store)]` - provided that all of the
 //! members of the type also implement `Store`.
 //!
@@ -107,8 +107,8 @@
 //!
 //! # Storage Collections
 //!
-//! Cairo's memory collection types, like [`Felt252Dict`] and [`Array`], can not be used in storage.
-//! Consequently, any type that contains these types can not be used in storage either.
+//! Cairo's memory collection types, like [`Felt252Dict`] and [`Array`], cannot be used in storage.
+//! Consequently, any type that contains these types cannot be used in storage either.
 //! Instead, Cairo has two storage-only collection types: [`Map`] and [`Vec`].
 //!
 //! Instead of storing these _memory_ collections directly, you will need to reflect them into
@@ -164,7 +164,7 @@ use vec::{
     MutableVecIndexView, MutableVecIntoIterRange, PathableMutableVecIntoIterRange,
     PathableVecIntoIterRange, VecIndexView, VecIntoIterRange,
 };
-pub use vec::{MutableVecTrait, Vec, VecTrait};
+pub use vec::{MutableVecTrait, Vec, VecIter, VecTrait};
 
 /// A pointer to an address in storage, can be used to read and write values, if the generic type
 /// supports it (e.g. basic types like `felt252`).
@@ -260,7 +260,7 @@ impl StorableStoragePointer0OffsetReadAccess<
     type Value = T;
     fn read(self: @StoragePointer0Offset<T>) -> T {
         starknet::SyscallResultTrait::unwrap_syscall(
-            starknet::Store::<T>::read(0, *self.__storage_pointer_address__),
+            starknet::Store::<T>::read(0, self.__storage_pointer_address__),
         )
     }
 }
@@ -275,7 +275,7 @@ impl MutableStorableStoragePointer0OffsetReadAccess<
         starknet::SyscallResultTrait::unwrap_syscall(
             starknet::Store::<
                 MutableTrait::<T>::InnerType,
-            >::read(0, *self.__storage_pointer_address__),
+            >::read(0, self.__storage_pointer_address__),
         )
     }
 }
@@ -305,9 +305,7 @@ pub impl StorableStoragePointerReadAccess<
         starknet::SyscallResultTrait::unwrap_syscall(
             starknet::Store::<
                 T,
-            >::read_at_offset(
-                0, *self.__storage_pointer_address__, *self.__storage_pointer_offset__,
-            ),
+            >::read_at_offset(0, self.__storage_pointer_address__, self.__storage_pointer_offset__),
         )
     }
 }
@@ -322,9 +320,7 @@ impl MutableStorableStoragePointerReadAccess<
         starknet::SyscallResultTrait::unwrap_syscall(
             starknet::Store::<
                 MutableTrait::<T>::InnerType,
-            >::read_at_offset(
-                0, *self.__storage_pointer_address__, *self.__storage_pointer_offset__,
-            ),
+            >::read_at_offset(0, self.__storage_pointer_address__, self.__storage_pointer_offset__),
         )
     }
 }
@@ -479,7 +475,7 @@ pub trait PendingStoragePathTrait<T, S> {
 impl PendingStoragePathImpl<T, S> of PendingStoragePathTrait<T, S> {
     fn new(storage_path: @StoragePath<S>, pending_key: felt252) -> PendingStoragePath<T> {
         PendingStoragePath {
-            __hash_state__: *storage_path.__hash_state__, __pending_key__: pending_key,
+            __hash_state__: storage_path.__hash_state__, __pending_key__: pending_key,
         }
     }
 }
@@ -495,7 +491,7 @@ impl PendingStoragePathAsPath<T> of StorageAsPath<PendingStoragePath<T>> {
             T,
         > {
             __hash_state__: core::hash::HashStateTrait::update(
-                *self.__hash_state__, *self.__pending_key__,
+                self.__hash_state__, self.__pending_key__,
             ),
         }
     }
@@ -567,6 +563,20 @@ trait MutableTrait<T> {
 impl MutableImpl<T> of MutableTrait<Mutable<T>> {
     type InnerType = T;
 }
+
+pub trait StoragePathMutableConversion<T> {
+    /// Converts a `StoragePath<Mutable<T>>` to a `StoragePath<T>`. This is useful to expose
+    /// functions implemented for `StoragePath<T>` on a `StoragePath<Mutable<T>>`.
+    fn as_non_mut(self: StoragePath<Mutable<T>>) -> StoragePath<T>;
+}
+
+
+impl StoragePathAsNonMutImpl<T> of StoragePathMutableConversion<T> {
+    fn as_non_mut(self: StoragePath<Mutable<T>>) -> StoragePath<T> {
+        StoragePath { __hash_state__: self.__hash_state__ }
+    }
+}
+
 
 /// Trait for turning collection of values into an iterator over a specific range.
 pub trait IntoIterRange<T> {

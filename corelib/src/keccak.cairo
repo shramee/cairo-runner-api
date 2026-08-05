@@ -27,31 +27,20 @@
 
 use starknet::SyscallResultTrait;
 use crate::array::{ArrayTrait, Span, SpanTrait};
-use crate::option::OptionTrait;
-use crate::traits::TryInto;
+#[feature("byte-span")]
+use crate::byte_array::ToByteSpanTrait;
+#[feature("bounded-int-utils")]
+use crate::internal::bounded_int::upcast;
+use crate::num::traits::Split;
 
-const KECCAK_FULL_RATE_IN_BYTES: usize = 136;
-const KECCAK_FULL_RATE_IN_U64S: usize = 17;
-const BYTES_IN_U64_WORD: usize = 8;
 
-
-fn u128_to_u64(input: u128) -> u64 {
-    input.try_into().unwrap()
-}
-
-fn u128_split(input: u128) -> (u64, u64) {
-    let (high, low) = crate::integer::u128_safe_divmod(
-        input, 0x10000000000000000_u128.try_into().unwrap(),
-    );
-
-    (u128_to_u64(high), u128_to_u64(low))
-}
+const KECCAK_FULL_RATE_IN_U64S: NonZero<usize> = 17;
 
 fn keccak_add_u256_le(ref keccak_input: Array<u64>, v: u256) {
-    let (high, low) = u128_split(v.low);
+    let (high, low) = v.low.split();
     keccak_input.append(low);
     keccak_input.append(high);
-    let (high, low) = u128_split(v.high);
+    let (high, low) = v.high.split();
     keccak_input.append(low);
     keccak_input.append(high);
 }
@@ -90,10 +79,10 @@ pub fn keccak_u256s_le_inputs(mut input: Span<u256>) -> u256 {
 }
 
 fn keccak_add_u256_be(ref keccak_input: Array<u64>, v: u256) {
-    let (high, low) = u128_split(crate::integer::u128_byte_reverse(v.high));
+    let (high, low) = crate::integer::u128_byte_reverse(v.high).split();
     keccak_input.append(low);
     keccak_input.append(high);
-    let (high, low) = u128_split(crate::integer::u128_byte_reverse(v.low));
+    let (high, low) = crate::integer::u128_byte_reverse(v.low).split();
     keccak_input.append(low);
     keccak_input.append(high);
 }
@@ -114,8 +103,8 @@ fn keccak_add_u256_be(ref keccak_input: Array<u64>, v: u256) {
 /// use core::keccak::keccak_u256s_be_inputs;
 ///
 /// let input = array![0x1234_u256, 0x5678_u256].span();
-/// let hash = assert!(keccak_u256s_be_inputs(input) ==
-/// 0xfa31cb2326ed629f79d2da5beb78e2bd8ac7a1b8b86cae09eeb6a89a908b12a);
+/// let hash = keccak_u256s_be_inputs(input);
+/// assert!(hash == 0xfa31cb2326ed629f79d2da5beb78e2bd8ac7a1b8b86cae09eeb6a89a908b12a);
 /// ```
 pub fn keccak_u256s_be_inputs(mut input: Span<u256>) -> u256 {
     let mut keccak_input: Array<u64> = Default::default();
@@ -179,21 +168,20 @@ pub fn cairo_keccak(
 ///
 /// Panics if `last_input_num_bytes` is greater than 7.
 fn add_padding(ref input: Array<u64>, last_input_word: u64, last_input_num_bytes: usize) {
-    let words_divisor = KECCAK_FULL_RATE_IN_U64S.try_into().unwrap();
     // `last_block_num_full_words` is in range [0, KECCAK_FULL_RATE_IN_U64S - 1]
     let (_, last_block_num_full_words) = crate::integer::u32_safe_divmod(
-        input.len(), words_divisor,
+        input.len(), KECCAK_FULL_RATE_IN_U64S,
     );
 
     // The first word to append would be of the form
     //     0x1<`last_input_num_bytes` LSB bytes of `last_input_word`>.
     // For example, for `last_input_num_bytes == 4`:
-    //     0x1000000 + (last_input_word & 0xffffff)
+    //     0x100000000 + (last_input_word & 0xffffffff)
     let first_word_to_append = if last_input_num_bytes == 0 {
         // This case is handled separately to avoid unnecessary computations.
         1
     } else {
-        let first_padding_byte_part = if last_input_num_bytes == 1 {
+        let first_padding_byte_part: NonZero<u64> = if last_input_num_bytes == 1 {
             0x100
         } else if last_input_num_bytes == 2 {
             0x10000
@@ -210,20 +198,19 @@ fn add_padding(ref input: Array<u64>, last_input_word: u64, last_input_num_bytes
         } else {
             crate::panic_with_felt252('Keccak last input word >7b')
         };
-        let (_, r) = crate::integer::u64_safe_divmod(
-            last_input_word, first_padding_byte_part.try_into().unwrap(),
-        );
-        first_padding_byte_part + r
+        let (_, r) = crate::integer::u64_safe_divmod(last_input_word, first_padding_byte_part);
+        first_padding_byte_part.into() + r
     };
 
-    if last_block_num_full_words == KECCAK_FULL_RATE_IN_U64S - 1 {
+    const LAST_FULL_COUNT: usize = KECCAK_FULL_RATE_IN_U64S.into() - 1;
+    if last_block_num_full_words == LAST_FULL_COUNT {
         input.append(0x8000000000000000 + first_word_to_append);
         return;
     }
 
-    // last_block_num_full_words < KECCAK_FULL_RATE_IN_U64S - 1
+    // last_block_num_full_words < LAST_FULL_COUNT
     input.append(first_word_to_append);
-    finalize_padding(ref input, KECCAK_FULL_RATE_IN_U64S - 1 - last_block_num_full_words);
+    finalize_padding(ref input, LAST_FULL_COUNT - last_block_num_full_words);
 }
 
 /// Finalizes the padding by appending "0* 1".
@@ -257,24 +244,114 @@ fn finalize_padding(ref input: Array<u64>, num_padding_words: u32) {
 /// assert!(hash == 0xabea1f2503529a21734e2077c8b584d7bee3f45550c2d2f12a198ea908e1d0ec);
 /// ```
 pub fn compute_keccak_byte_array(arr: @ByteArray) -> u256 {
-    let mut input = array![];
-    let mut i = 0;
-    let mut inner = 0;
-    let mut limb: u64 = 0;
-    let mut factor: u64 = 1;
-    while let Some(b) = arr.at(i) {
-        limb = limb + b.into() * factor;
-        i += 1;
-        inner += 1;
-        if inner == 8 {
-            input.append(limb);
-            inner = 0;
-            limb = 0;
-            factor = 1;
-        } else {
-            factor *= 0x100;
-        }
+    let mut iter = arr.span().into_iter();
+    let mut word_arr = array![];
+
+    let (last_word, last_word_len) = loop {
+        let Some(curr_word) = iter.next() else {
+            break (0, 0);
+        };
+        let Some(next_byte) = iter.next() else {
+            break (upcast(curr_word), 1);
+        };
+        let curr_word = conversions::prepend_byte(curr_word, next_byte, 0x100);
+        let Some(next_byte) = iter.next() else {
+            break (upcast(curr_word), 2);
+        };
+        let curr_word = conversions::prepend_byte(curr_word, next_byte, 0x10000);
+        let Some(next_byte) = iter.next() else {
+            break (upcast(curr_word), 3);
+        };
+        let curr_word = conversions::prepend_byte(curr_word, next_byte, 0x1000000);
+        let Some(next_byte) = iter.next() else {
+            break (upcast(curr_word), 4);
+        };
+        let curr_word = conversions::prepend_byte(curr_word, next_byte, 0x100000000);
+        let Some(next_byte) = iter.next() else {
+            break (upcast(curr_word), 5);
+        };
+        let curr_word = conversions::prepend_byte(curr_word, next_byte, 0x10000000000);
+        let Some(next_byte) = iter.next() else {
+            break (upcast(curr_word), 6);
+        };
+        let curr_word = conversions::prepend_byte(curr_word, next_byte, 0x1000000000000);
+        let Some(next_byte) = iter.next() else {
+            break (upcast(curr_word), 7);
+        };
+        let curr_word = conversions::prepend_byte(curr_word, next_byte, 0x100000000000000);
+        word_arr.append(upcast(curr_word));
+    };
+    add_padding(ref word_arr, last_word, last_word_len);
+    starknet::syscalls::keccak_syscall(word_arr.span()).unwrap_syscall()
+}
+
+mod conversions {
+    #[feature("bounded-int-utils")]
+    use core::internal::bounded_int::{self, AddHelper, BoundedInt, MulHelper, UnitInt};
+
+    impl U8Shift8 of MulHelper<u8, UnitInt<0x100>> {
+        type Result = BoundedInt<0, 0xFF00>;
     }
-    add_padding(ref input, limb, inner);
-    starknet::syscalls::keccak_syscall(input.span()).unwrap_syscall()
+    impl U8Shift16 of MulHelper<u8, UnitInt<0x10000>> {
+        type Result = BoundedInt<0, 0xFF0000>;
+    }
+    impl U8Shift24 of MulHelper<u8, UnitInt<0x1000000>> {
+        type Result = BoundedInt<0, 0xFF000000>;
+    }
+    impl U8Shift32 of MulHelper<u8, UnitInt<0x100000000>> {
+        type Result = BoundedInt<0, 0xFF00000000>;
+    }
+    impl U8Shift40 of MulHelper<u8, UnitInt<0x10000000000>> {
+        type Result = BoundedInt<0, 0xFF0000000000>;
+    }
+    impl U8Shift48 of MulHelper<u8, UnitInt<0x1000000000000>> {
+        type Result = BoundedInt<0, 0xFF000000000000>;
+    }
+    impl U8Shift56 of MulHelper<u8, UnitInt<0x100000000000000>> {
+        type Result = BoundedInt<0, 0xFF00000000000000>;
+    }
+    impl U8ShiftAddU8 of AddHelper<u8, U8Shift8::Result> {
+        type Result = BoundedInt<0, 0xFFFF>;
+    }
+    impl U8ShiftAddU16 of AddHelper<U8ShiftAddU8::Result, U8Shift16::Result> {
+        type Result = BoundedInt<0, 0xFFFFFF>;
+    }
+    impl U8ShiftAddU24 of AddHelper<U8ShiftAddU16::Result, U8Shift24::Result> {
+        type Result = BoundedInt<0, 0xFFFFFFFF>;
+    }
+    impl U8ShiftAddU32 of AddHelper<U8ShiftAddU24::Result, U8Shift32::Result> {
+        type Result = BoundedInt<0, 0xFFFFFFFFFF>;
+    }
+    impl U8ShiftAddU40 of AddHelper<U8ShiftAddU32::Result, U8Shift40::Result> {
+        type Result = BoundedInt<0, 0xFFFFFFFFFFFF>;
+    }
+    impl U8ShiftAddU48 of AddHelper<U8ShiftAddU40::Result, U8Shift48::Result> {
+        type Result = BoundedInt<0, 0xFFFFFFFFFFFFFF>;
+    }
+    impl U8ShiftAddU56 of AddHelper<U8ShiftAddU48::Result, U8Shift56::Result> {
+        type Result = BoundedInt<0, 0xFFFFFFFFFFFFFFFF>;
+    }
+
+    trait PrependByte<T, const C: felt252, MulResult> {
+        impl Mul: MulHelper<u8, UnitInt<C>>;
+        impl Add: AddHelper<T, MulResult>;
+    }
+
+    // Blanket implementation for any type with appropriate helpers.
+    impl PrependByteImpl<
+        T, const C: felt252, impl MH: MulHelper<u8, UnitInt<C>>, impl AH: AddHelper<T, MH::Result>,
+    > of PrependByte<T, C, MH::Result> {}
+
+    /// Shifts a byte to be the next byte of the word.
+    pub fn prepend_byte<
+        T,
+        const C: felt252,
+        MulResult,
+        impl PB: PrependByte<T, C, MulResult>,
+        +core::metaprogramming::TypeEqual<MulResult, PB::Mul::Result>,
+    >(
+        word: T, byte: u8, shift: UnitInt<C>,
+    ) -> PB::Add::Result {
+        bounded_int::add::<_, _, PB::Add>(word, bounded_int::mul::<_, _, PB::Mul>(byte, shift))
+    }
 }

@@ -67,10 +67,11 @@
 //!
 //! # Errors
 //!
-//! Circuit evaluation can fail in certain cases:
-//! - When computing multiplicative inverses of non-invertible elements
-//! - When the modulus is 0 or 1
-//! In that case the evaluation will return an Error.
+//! Circuit evaluation can fail when computing multiplicative inverses of non-invertible
+//! elements, in which case it returns an `Error`.
+//!
+//! Note that a modulus of 0 or 1 is rejected at `CircuitModulus` construction (`try_into`
+//! returns `None`), so it never reaches evaluation.
 
 /// Creates a new circuit element representing addition modulo p of two input circuits.
 ///
@@ -194,7 +195,9 @@ pub struct u384 {
 }
 
 /// A 96-bit unsigned integer type used as the basic building block for multi-limb arithmetic.
-pub type u96 = crate::internal::bounded_int::BoundedInt<0, 79228162514264337593543950335>;
+#[feature("bounded-int-utils")]
+pub type u96 =
+    crate::internal::bounded_int::BoundedInt<0, 79228162514264337593543950335>;
 
 /// Range check builtin for 96-bit operations.
 pub extern type RangeCheck96;
@@ -233,10 +236,14 @@ impl DestructU96Guarantee of Destruct<U96Guarantee> {
 }
 
 /// A value that is guaranteed to fit in a u96.
+///
+/// The destructor of the type verifies that the value is indeed within the range of a u96.
 extern type U96Guarantee;
 
 /// Expose the const required by the libfunc to allow the compiler const reusage.
+#[feature("bounded-int-utils")]
 pub type ConstZero = crate::internal::bounded_int::UnitInt<0>;
+#[feature("bounded-int-utils")]
 pub type ConstOne = crate::internal::bounded_int::UnitInt<1>;
 
 /// A type that creates a circuit from a tuple of outputs.
@@ -587,8 +594,9 @@ impl U384IntoCircuitInputValue of IntoCircuitInputValue<u384> {
 ///     .next([10, 0, 0, 0])
 ///     .next([11, 0, 0, 0])
 ///     .done()
-///     .eval(modulus) // Performs the circuit evaluation with the given modulus and returns the
-///     Result .unwrap();
+///     // Performs the circuit evaluation with the given modulus and returns the Result.
+///     .eval(modulus)
+///     .unwrap();
 /// assert!(circuit.get_output(a) == 0.into());
 /// assert!(circuit.get_output(b) == 1.into());
 /// ```
@@ -674,14 +682,18 @@ impl CircuitOutputsImpl<
     }
 }
 
-/// A type that contain that is used to guarantee that the circuit evaluation has failed.
+/// A type that is used to guarantee that the circuit evaluation has failed.
 ///
 /// The guarantee is verified by `circuit_failure_guarantee_verify`, which is the only way to
 /// destruct this type. This way, one can trust that the guarantee holds although it has not yet
 /// been verified.
 extern type CircuitFailureGuarantee;
 
-/// A type that contain that is used to guarantee that a u384 is less than another u384.
+/// A type that is used to guarantee that a u384 is less than another u384.
+///
+/// The guarantee is verified by `u96_limbs_lt_guarantee_verify`, which is the only way to
+/// destruct this type. This way, one can trust that the guarantee holds although it has not yet
+/// been verified.
 extern type U96LimbsLtGuarantee<const LIMB_COUNT: usize>;
 
 /// Helper trait for finding the value of a const minus 1.
@@ -757,15 +769,18 @@ pub impl DestructFailureGuarantee of Destruct<CircuitFailureGuarantee> {
     }
 }
 
+/// Returns the value of the circuit output, and a guarantee that the output is less than the
+/// modulus value.
 extern fn get_circuit_output<C, Output>(
     outputs: CircuitOutputs<C>,
 ) -> (u384, U96LimbsLtGuarantee<4>) nopanic;
 
 /// Helper module to convert into `u384`.
+#[feature("bounded-int-utils")]
 mod conversions {
-    use crate::integer::{downcast, upcast};
-    use crate::internal::bounded_int;
-    use crate::internal::bounded_int::{AddHelper, BoundedInt, DivRemHelper, MulHelper, UnitInt};
+    use crate::internal::bounded_int::{
+        self, AddHelper, BoundedInt, DivRemHelper, MulHelper, UnitInt, downcast, upcast,
+    };
     use super::{u384, u96};
 
     const POW128: felt252 = 0x100000000000000000000000000000000;
@@ -916,8 +931,8 @@ impl U384TryIntoU256 of TryInto<u384, u256> {
 
 impl U384Serde of Serde<u384> {
     fn serialize(self: @u384, ref output: Array<felt252>) {
-        output.append(conversions::two_u96_into_felt252(*self.limb0, *self.limb1));
-        output.append(conversions::two_u96_into_felt252(*self.limb2, *self.limb3));
+        output.append(conversions::two_u96_into_felt252(self.limb0, self.limb1));
+        output.append(conversions::two_u96_into_felt252(self.limb2, self.limb3));
     }
 
     fn deserialize(ref serialized: Span<felt252>) -> Option<u384> {

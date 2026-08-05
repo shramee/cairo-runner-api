@@ -1,7 +1,7 @@
 use crate::RangeCheck;
-use crate::integer::{downcast, upcast};
 
-pub(crate) extern type BoundedInt<const MIN: felt252, const MAX: felt252>;
+pub extern type BoundedInt<const MIN: felt252, const MAX: felt252>;
+pub(crate) extern type BoundedIntGuarantee<const MIN: felt252, const MAX: felt252>;
 
 impl BoundedIntCopy<const MIN: felt252, const MAX: felt252> of Copy<BoundedInt<MIN, MAX>>;
 impl BoundedIntDrop<const MIN: felt252, const MAX: felt252> of Drop<BoundedInt<MIN, MAX>>;
@@ -9,6 +9,18 @@ impl BoundedIntDrop<const MIN: felt252, const MAX: felt252> of Drop<BoundedInt<M
 impl NumericLiteralBoundedInt<
     const MIN: felt252, const MAX: felt252,
 > of crate::integer::NumericLiteral<BoundedInt<MIN, MAX>>;
+
+/// Upcasts `FromType` to `ToType` - for types where conversion is always legal.
+///
+/// If done for wrong types would cause a compiler panic at the Sierra stage.
+pub extern const fn upcast<FromType, ToType>(x: FromType) -> ToType nopanic;
+
+/// Downcasts `FromType` to `ToType` - for types where conversion may fail.
+///
+/// If done for wrong types would cause a compiler panic at the Sierra stage.
+pub extern const fn downcast<FromType, ToType>(
+    x: FromType,
+) -> Option<ToType> implicits(RangeCheck) nopanic;
 
 impl BoundedIntIntoFelt252<
     const MIN: felt252, const MAX: felt252,
@@ -53,6 +65,43 @@ impl AddBI01BI01Helper of AddHelper<BoundedInt<0, 1>, BoundedInt<0, 1>> {
 impl AddBI02BI01Helper of AddHelper<BoundedInt<0, 2>, BoundedInt<0, 1>> {
     type Result = BoundedInt<0, 3>;
 }
+impl AddOneToU8Helper of AddHelper<BoundedInt<0, 0xfe>, UnitInt<1>> {
+    type Result = BoundedInt<1, 0xff>;
+}
+impl AddOneToU16Helper of AddHelper<BoundedInt<0, 0xfffe>, UnitInt<1>> {
+    type Result = BoundedInt<1, 0xffff>;
+}
+impl AddOneToU32Helper of AddHelper<BoundedInt<0, 0xfffffffe>, UnitInt<1>> {
+    type Result = BoundedInt<1, 0xffffffff>;
+}
+impl AddOneToU64Helper of AddHelper<BoundedInt<0, 0xfffffffffffffffe>, UnitInt<1>> {
+    type Result = BoundedInt<1, 0xffffffffffffffff>;
+}
+impl AddOneToU128Helper of AddHelper<
+    BoundedInt<0, 0xfffffffffffffffffffffffffffffffe>, UnitInt<1>,
+> {
+    type Result = BoundedInt<1, 0xffffffffffffffffffffffffffffffff>;
+}
+impl AddOneToI8Helper of AddHelper<BoundedInt<-0x80, 0x7e>, UnitInt<1>> {
+    type Result = BoundedInt<-0x7f, 0x7f>;
+}
+impl AddOneToI16Helper of AddHelper<BoundedInt<-0x8000, 0x7ffe>, UnitInt<1>> {
+    type Result = BoundedInt<-0x7fff, 0x7fff>;
+}
+impl AddOneToI32Helper of AddHelper<BoundedInt<-0x80000000, 0x7ffffffe>, UnitInt<1>> {
+    type Result = BoundedInt<-0x7fffffff, 0x7fffffff>;
+}
+impl AddOneToI64Helper of AddHelper<
+    BoundedInt<-0x8000000000000000, 0x7ffffffffffffffe>, UnitInt<1>,
+> {
+    type Result = BoundedInt<-0x7fffffffffffffff, 0x7fffffffffffffff>;
+}
+impl AddOneToI128Helper of AddHelper<
+    BoundedInt<-0x80000000000000000000000000000000, 0x7ffffffffffffffffffffffffffffffe>, UnitInt<1>,
+> {
+    type Result =
+        BoundedInt<-0x7fffffffffffffffffffffffffffffff, 0x7fffffffffffffffffffffffffffffff>;
+}
 extern fn bounded_int_add<Lhs, Rhs, impl H: AddHelper<Lhs, Rhs>>(
     lhs: Lhs, rhs: Rhs,
 ) -> H::Result nopanic;
@@ -60,6 +109,43 @@ extern fn bounded_int_add<Lhs, Rhs, impl H: AddHelper<Lhs, Rhs>>(
 /// A helper trait for subtracting two `BoundedInt` instances.
 pub trait SubHelper<Lhs, Rhs> {
     type Result;
+}
+impl SubOneToU8Helper of SubHelper<BoundedInt<1, 0xff>, UnitInt<1>> {
+    type Result = BoundedInt<0, 0xfe>;
+}
+impl SubOneToU16Helper of SubHelper<BoundedInt<1, 0xffff>, UnitInt<1>> {
+    type Result = BoundedInt<0, 0xfffe>;
+}
+impl SubOneToU32Helper of SubHelper<BoundedInt<1, 0xffffffff>, UnitInt<1>> {
+    type Result = BoundedInt<0, 0xfffffffe>;
+}
+impl SubOneToU64Helper of SubHelper<BoundedInt<1, 0xffffffffffffffff>, UnitInt<1>> {
+    type Result = BoundedInt<0, 0xfffffffffffffffe>;
+}
+impl SubOneToU128Helper of SubHelper<
+    BoundedInt<1, 0xffffffffffffffffffffffffffffffff>, UnitInt<1>,
+> {
+    type Result = BoundedInt<0, 0xfffffffffffffffffffffffffffffffe>;
+}
+impl SubOneToI8Helper of SubHelper<BoundedInt<-0x7f, 0x7f>, UnitInt<1>> {
+    type Result = BoundedInt<-0x80, 0x7e>;
+}
+impl SubOneToI16Helper of SubHelper<BoundedInt<-0x7fff, 0x7fff>, UnitInt<1>> {
+    type Result = BoundedInt<-0x8000, 0x7ffe>;
+}
+impl SubOneToI32Helper of SubHelper<BoundedInt<-0x7fffffff, 0x7fffffff>, UnitInt<1>> {
+    type Result = BoundedInt<-0x80000000, 0x7ffffffe>;
+}
+impl SubOneToI64Helper of SubHelper<
+    BoundedInt<-0x7fffffffffffffff, 0x7fffffffffffffff>, UnitInt<1>,
+> {
+    type Result = BoundedInt<-0x8000000000000000, 0x7ffffffffffffffe>;
+}
+impl SubOneToI128Helper of SubHelper<
+    BoundedInt<-0x7fffffffffffffffffffffffffffffff, 0x7fffffffffffffffffffffffffffffff>, UnitInt<1>,
+> {
+    type Result =
+        BoundedInt<-0x80000000000000000000000000000000, 0x7ffffffffffffffffffffffffffffffe>;
 }
 extern fn bounded_int_sub<Lhs, Rhs, impl H: SubHelper<Lhs, Rhs>>(
     lhs: Lhs, rhs: Rhs,
@@ -115,11 +201,11 @@ extern fn bounded_int_constrain<T, const BOUNDARY: felt252, impl H: ConstrainHel
     value: T,
 ) -> Result<H::LowT, H::HighT> implicits(RangeCheck) nopanic;
 
-/// A helper trait for trimming a `BoundedInt` instance min value.
+/// A helper trait for trimming a `BoundedInt` instance's min value.
 pub trait TrimMinHelper<T> {
     type Target;
 }
-/// A helper trait for trimming a `BoundedInt` instance max value.
+/// A helper trait for trimming a `BoundedInt` instance's max value.
 pub trait TrimMaxHelper<T> {
     type Target;
 }
@@ -161,7 +247,9 @@ extern fn bounded_int_trim_max<T, impl H: TrimMaxHelper<T>>(
     value: T,
 ) -> core::internal::OptionRev<H::Target> nopanic;
 
-extern fn bounded_int_is_zero<T>(value: T) -> crate::zeroable::IsZeroResult<T> implicits() nopanic;
+extern const fn bounded_int_is_zero<T>(
+    value: T,
+) -> crate::zeroable::IsZeroResult<T> implicits() nopanic;
 
 /// Returns the negation of the given `felt252` value.
 trait NegFelt252<const NUM: felt252> {

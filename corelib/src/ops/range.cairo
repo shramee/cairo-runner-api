@@ -5,8 +5,9 @@
 //!
 //! # Range Operator Forms
 //!
-//! There is currently only a single range operator form: `start..end`, representing a range from
-//! `start` (inclusive) to `end` (exclusive).
+//! There are currently two range operator forms:
+//! `start..end`, representing a range from `start` (inclusive) to `end` (exclusive).
+//! `start..=end`, representing a range from `start` (inclusive) to `end` (inclusive).
 
 use core::iter::{IntoIterator, Iterator};
 use core::num::traits::One;
@@ -53,8 +54,9 @@ pub impl RangeImpl<T, +Destruct<T>, +PartialOrd<@T>> of RangeTrait<T> {
     ///
     /// assert!(!(3..3).contains(@3));
     /// assert!(!(3..2).contains(@3));
+    /// ```
     fn contains(self: @Range<T>, item: @T) -> bool {
-        self.start <= item && item < self.end
+        @self.start <= item && item < @self.end
     }
 
     /// Returns `true` if the range contains no items.
@@ -68,7 +70,7 @@ pub impl RangeImpl<T, +Destruct<T>, +PartialOrd<@T>> of RangeTrait<T> {
     /// ```
     #[inline]
     fn is_empty(self: @Range<T>) -> bool {
-        !(self.start < self.end)
+        !(@self.start < @self.end)
     }
 }
 
@@ -157,7 +159,7 @@ pub struct RangeInclusiveIterator<T> {
     /// The upper bound of the range (inclusive).
     pub(crate) end: T,
     // This field is:
-    //  - `false` upon construction
+    //  - `start > end` upon construction (so reversed/empty ranges start out exhausted)
     //  - `false` when iteration has yielded an element and the iterator is not exhausted
     //  - `true` when iteration has been used to exhaust the iterator
     //
@@ -166,7 +168,6 @@ pub struct RangeInclusiveIterator<T> {
 }
 
 /// Handles the range inclusive operator (`..=`).
-#[generate_trait]
 pub trait RangeInclusiveOp<T> {
     /// Handles the `..=` operator. Returns the value of the expression `start..=end`.
     fn range_inclusive(start: T, end: T) -> RangeInclusive<T>;
@@ -194,7 +195,7 @@ pub impl RangeInclusiveImpl<T, +Destruct<T>, +PartialOrd<@T>> of RangeInclusiveT
     /// assert!(!(3..=2).contains(@3));
     /// ```
     fn contains(self: @RangeInclusive<T>, item: @T) -> bool {
-        self.start <= item && item <= self.end
+        @self.start <= item && item <= @self.end
     }
 
     /// Returns `true` if the range contains no items.
@@ -208,7 +209,7 @@ pub impl RangeInclusiveImpl<T, +Destruct<T>, +PartialOrd<@T>> of RangeInclusiveT
     /// ```
     #[inline]
     fn is_empty(self: @RangeInclusive<T>) -> bool {
-        self.start > self.end
+        @self.start > @self.end
     }
 }
 
@@ -295,6 +296,16 @@ mod internal {
 
 /// Marker trait to enable using the Sierra libfuncs for integer range iteration (`IntRange`).
 trait SierraIntRangeSupport<T>;
+impl SierraIntRangeSupportU8 of SierraIntRangeSupport<u8>;
+impl SierraIntRangeSupportU16 of SierraIntRangeSupport<u16>;
+impl SierraIntRangeSupportU32 of SierraIntRangeSupport<u32>;
+impl SierraIntRangeSupportU64 of SierraIntRangeSupport<u64>;
+impl SierraIntRangeSupportU128 of SierraIntRangeSupport<u128>;
+impl SierraIntRangeSupportI8 of SierraIntRangeSupport<i8>;
+impl SierraIntRangeSupportI16 of SierraIntRangeSupport<i16>;
+impl SierraIntRangeSupportI32 of SierraIntRangeSupport<i32>;
+impl SierraIntRangeSupportI64 of SierraIntRangeSupport<i64>;
+impl SierraIntRangeSupportI128 of SierraIntRangeSupport<i128>;
 
 impl SierraRangeIntoIterator<
     T, +Copy<T>, +Drop<T>, +SierraIntRangeSupport<T>,

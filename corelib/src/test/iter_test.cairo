@@ -1,4 +1,4 @@
-use core::iter::PeekableTrait;
+use core::iter::{PeekableTrait, zip};
 
 #[test]
 fn test_iter_count() {
@@ -59,7 +59,7 @@ fn test_iterator_enumerate() {
 
 #[test]
 fn test_iterator_zip() {
-    let mut iter = array![1, 2, 3].into_iter().zip(array![4, 5, 6]);
+    let mut iter = zip(array![1, 2, 3], array![4, 5, 6]);
 
     assert_eq!(iter.next(), Some((1, 4)));
     assert_eq!(iter.next(), Some((2, 5)));
@@ -77,10 +77,8 @@ fn test_iterator_zip() {
 
 #[test]
 fn test_iter_adapter_fold() {
-    let mut iter = array![1, 2, 3].into_iter();
-    let sum = iter.fold(0, |acc, x| acc + x);
-
-    assert_eq!(sum, 6);
+    assert_eq!((1..=4_u32).into_iter().fold(0, |acc, x| acc + x), 10);
+    assert_eq!((2..=5_u32).into_iter().fold(1, |acc, x| acc * x), 120);
 }
 
 #[test]
@@ -137,6 +135,10 @@ fn test_iter_adapter_take_nth() {
     // Test when n = 0
     let mut iter = (1_u8..=3).into_iter().take(0);
     assert_eq!(iter.nth(0), None);
+
+    // `nth(usize::MAX)` must return `None`, not overflow on `n + 1`.
+    let mut iter = (1_u8..=10).into_iter().take(5);
+    assert_eq!(iter.nth(core::num::traits::Bounded::<usize>::MAX), None);
 }
 
 #[test]
@@ -193,6 +195,10 @@ fn test_iter_any() {
 
     let mut iter = array![].into_iter();
     assert!(!iter.any(|x| x == 1));
+
+    assert!(array![1, 2, 3].into_iter().any(|x| x == 2));
+    assert!(!array![1, 2, 3].into_iter().any(|x| x == 5));
+    assert!(!array![].into_iter().any(|x| x == 1));
 }
 
 #[test]
@@ -207,17 +213,24 @@ fn test_iter_all() {
 
     let mut iter = array![].into_iter();
     assert!(iter.all(|x| x == 1));
+
+    assert!(array![1, 1, 1].into_iter().all(|x| x == 1));
+    assert!(!array![1, 2, 3].into_iter().all(|x| x == 1));
+    assert!(array![].into_iter().all(|x| x == 1));
 }
 
 #[test]
 fn test_iter_find() {
     let mut iter = array![1, 2, 3].into_iter();
-    assert_eq!(iter.find(|x| *x == 2), Option::Some(2));
-    assert_eq!(iter.find(|x| *x == 5), Option::None);
+    assert_eq!(iter.find(|x| *x == 2), Some(2));
+    assert_eq!(iter.find(|x| *x == 5), None);
 
     let mut iter = array![1, 2, 3].into_iter();
-    assert_eq!(iter.find(|x| *x == 2), Option::Some(2));
-    assert_eq!(iter.next(), Option::Some(3));
+    assert_eq!(iter.find(|x| *x == 2), Some(2));
+    assert_eq!(iter.next(), Some(3));
+
+    assert_eq!(array![1, 2, 3].into_iter().find(|x| *x == 2), Some(2));
+    assert_eq!(array![1, 2, 3].into_iter().find(|x| *x == 5), None);
 }
 
 #[test]

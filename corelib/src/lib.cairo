@@ -8,7 +8,7 @@ use serde::Serde;
 use traits::{
     Add, AddEq, BitAnd, BitNot, BitOr, BitXor, Copy, Default, Destruct, Div, DivEq, DivRem, Drop,
     Felt252DictValue, Index, IndexView, Into, Mul, MulEq, Neg, Not, PanicDestruct, PartialEq,
-    PartialOrd, Rem, RemEq, Sub, SubEq, TryInto, TupleSize0Copy, TupleSize0Drop,
+    PartialOrd, Rem, RemEq, Sub, SubEq, TryInto,
 };
 
 /// `usize` is an alias for `u32` type.
@@ -235,10 +235,10 @@ impl Felt252PartialEq of PartialEq<felt252> {
     }
 }
 
-extern fn felt252_is_zero(lhs: felt252) -> zeroable::IsZeroResult<felt252> nopanic;
+extern const fn felt252_is_zero(lhs: felt252) -> zeroable::IsZeroResult<felt252> nopanic;
 
 impl Felt252TryIntoNonZero of TryInto<felt252, NonZero<felt252>> {
-    fn try_into(self: felt252) -> Option<NonZero<felt252>> {
+    const fn try_into(self: felt252) -> Option<NonZero<felt252>> {
         match felt252_is_zero(self) {
             zeroable::IsZeroResult::Zero => None,
             zeroable::IsZeroResult::NonZero(x) => Some(x),
@@ -259,10 +259,6 @@ impl Felt252Felt252DictValue of Felt252DictValue<felt252> {
         0
     }
 }
-
-// TODO(spapini): Constraint using Copy and Drop traits.
-extern fn dup<T>(obj: T) -> (T, T) nopanic;
-extern fn drop<T>(obj: T) nopanic;
 
 pub mod blake;
 
@@ -361,7 +357,7 @@ pub fn panic_with_felt252(err_code: felt252) -> never {
 /// ```
 #[inline(never)]
 pub fn panic_with_const_felt252<const ERR_CODE: felt252>() -> never {
-    panic(array![ERR_CODE])
+    panic_with_felt252(ERR_CODE)
 }
 
 /// Panics if `cond` is false with the given `felt252` as error message.
@@ -384,9 +380,14 @@ pub mod keccak;
 
 pub mod pedersen;
 
-pub mod serde;
+pub mod qm31;
 
+pub mod serde;
 pub mod sha256;
+
+mod sha2_64_core;
+pub mod sha384;
+pub mod sha512;
 #[allow(unused_imports)]
 use pedersen::Pedersen;
 
@@ -426,7 +427,11 @@ pub mod string;
 #[allow(unused_imports)]
 use string::StringLiteral;
 
+mod fixed_size_array;
+
 pub mod iter;
+
+mod keyword_docs;
 
 pub mod metaprogramming;
 
@@ -439,3 +444,5 @@ mod test;
 pub mod testing;
 
 pub mod to_byte_array;
+
+mod tuple;
