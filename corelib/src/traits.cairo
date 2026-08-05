@@ -364,7 +364,6 @@ pub trait RemEq<T> {
     fn rem_eq(ref self: T, other: T);
 }
 
-// TODO(spapini): When associated types are supported, support the general trait DivRem<X, Y>.
 /// Performs truncated division and remainder.
 ///
 /// This trait provides a way to efficiently compute both the quotient and remainder in a single
@@ -485,6 +484,7 @@ pub trait BitAnd<T> {
     /// assert_eq!(5_u8 & 1_u8, 1);
     /// assert_eq!(true & true, true);
     /// assert_eq!(5_u8 & 2_u8, 0);
+    /// ```
     fn bitand(lhs: T, rhs: T) -> T;
 }
 
@@ -649,15 +649,15 @@ pub trait PartialOrd<T> {
     /// ```
     fn lt(lhs: T, rhs: T) -> bool;
 
-    /// Tests less than or equal to (for `self` and `other`) and is used by the
-    /// `<=` operator.
+    /// Tests greater than or equal to (for `self` and `other`) and is used by
+    /// the `>=` operator.
     ///
     /// # Examples
     ///
     /// ```
-    /// assert_eq!(1 <= 1, true);
-    /// assert_eq!(1 <= 2, true);
-    /// assert_eq!(2 <= 1, false);
+    /// assert_eq!(1 >= 1, true);
+    /// assert_eq!(1 >= 2, false);
+    /// assert_eq!(2 >= 1, true);
     /// ```
     fn ge(lhs: T, rhs: T) -> bool {
         !Self::lt(lhs, rhs)
@@ -677,15 +677,15 @@ pub trait PartialOrd<T> {
         Self::lt(rhs, lhs)
     }
 
-    /// Tests greater than or equal to (for `self` and `other`) and is used by
-    /// the `>=` operator.
+    /// Tests less than or equal to (for `self` and `other`) and is used by the
+    /// `<=` operator.
     ///
     /// # Examples
     ///
     /// ```
-    /// assert_eq!(1 >= 1, true);
-    /// assert_eq!(1 >= 2, false);
-    /// assert_eq!(2 >= 1, true);
+    /// assert_eq!(1 <= 1, true);
+    /// assert_eq!(1 <= 2, true);
+    /// assert_eq!(2 <= 1, false);
     /// ```
     fn le(lhs: T, rhs: T) -> bool {
         Self::ge(rhs, lhs)
@@ -768,7 +768,7 @@ impl TIntoT<T> of Into<T, T> {
 /// This is useful when you are doing a type conversion that may trivially succeed but may also need
 /// special handling. For example, there is no way to convert an [`i64`] into an [`i32`] using the
 /// [`Into`] trait, because an [`i64`] may contain a value that an [`i32`] cannot represent and so
-/// the conversion would lose data.  This might be handled by truncating the [`i64`] to an [`i32`]
+/// the conversion would lose data. This might be handled by truncating the [`i64`] to an [`i32`]
 /// or by simply returning [`Bounded::<i32>::MAX`], or by some other method. The [`Into`] trait
 /// is intended for perfect conversions, so the `TryInto` trait informs the programmer when a type
 /// conversion could go bad and lets them decide how to handle it.
@@ -928,15 +928,13 @@ pub trait Not<T> {
 // for each type. Both are not consuming of `self`, the first gets a snapshot of the object and
 // the second gets a reference.
 #[deprecated(
-    feature: "deprecated-index-traits", note: "Use `core::ops::index::IndexView`.", since: "2.7.0",
+    feature: "deprecated-index-traits", note: "Use `core::ops::IndexView`.", since: "2.7.0",
 )]
 pub trait IndexView<C, I, V> {
     fn index(self: @C, index: I) -> V;
 }
 
-#[deprecated(
-    feature: "deprecated-index-traits", note: "Use `core::ops::index::Index`.", since: "2.7.0",
-)]
+#[deprecated(feature: "deprecated-index-traits", note: "Use `core::ops::Index`.", since: "2.7.0")]
 pub trait Index<C, I, V> {
     fn index(ref self: C, index: I) -> V;
 }
@@ -1132,127 +1130,4 @@ pub trait Felt252DictValue<T> {
     /// This value should be logically equivalent to zero or an "empty" state.
     #[must_use]
     fn zero_default() -> T nopanic;
-}
-
-pub(crate) impl TupleSize0Copy of Copy<()>;
-pub(crate) impl TupleSize0Drop of Drop<()>;
-impl TupleNextDrop<
-    T,
-    impl TH: crate::metaprogramming::TupleSplit<T>,
-    +crate::metaprogramming::IsTuple<T>,
-    +Drop<TH::Head>,
-    +Drop<TH::Rest>,
-> of Drop<T>;
-impl TupleNextCopy<
-    T,
-    impl TH: crate::metaprogramming::TupleSplit<T>,
-    +crate::metaprogramming::IsTuple<T>,
-    +Copy<TH::Head>,
-    +Copy<TH::Rest>,
-> of Copy<T>;
-
-impl TuplePartialEq<
-    T,
-    impl TSF: crate::metaprogramming::TupleSnapForward<T>,
-    +TuplePartialEqHelper<TSF::SnapForward>,
-> of PartialEq<T> {
-    fn eq(lhs: @T, rhs: @T) -> bool {
-        TuplePartialEqHelper::eq(TSF::snap_forward(lhs), TSF::snap_forward(rhs))
-    }
-    fn ne(lhs: @T, rhs: @T) -> bool {
-        TuplePartialEqHelper::ne(TSF::snap_forward(lhs), TSF::snap_forward(rhs))
-    }
-}
-
-// A trait helper for implementing `PartialEq` for tuples.
-trait TuplePartialEqHelper<T> {
-    fn eq(lhs: T, rhs: T) -> bool;
-    fn ne(lhs: T, rhs: T) -> bool;
-}
-
-impl TuplePartialEqHelperByPartialEq<T, +PartialEq<T>> of TuplePartialEqHelper<@T> {
-    fn eq(lhs: @T, rhs: @T) -> bool {
-        lhs == rhs
-    }
-    fn ne(lhs: @T, rhs: @T) -> bool {
-        lhs != rhs
-    }
-}
-
-impl TuplePartialEqHelperBaseTuple of TuplePartialEqHelper<()> {
-    fn eq(lhs: (), rhs: ()) -> bool {
-        true
-    }
-    fn ne(lhs: (), rhs: ()) -> bool {
-        false
-    }
-}
-
-impl TuplePartialEqHelperBaseFixedSizedArray<T> of TuplePartialEqHelper<[@T; 0]> {
-    fn eq(lhs: [@T; 0], rhs: [@T; 0]) -> bool {
-        true
-    }
-    fn ne(lhs: [@T; 0], rhs: [@T; 0]) -> bool {
-        false
-    }
-}
-
-impl TuplePartialEqHelperNext<
-    T,
-    impl TS: crate::metaprogramming::TupleSplit<T>,
-    +TuplePartialEqHelper<TS::Head>,
-    +TuplePartialEqHelper<TS::Rest>,
-    +Drop<TS::Rest>,
-> of TuplePartialEqHelper<T> {
-    fn eq(lhs: T, rhs: T) -> bool {
-        let (lhs_head, lhs_rest) = TS::split_head(lhs);
-        let (rhs_head, rhs_rest) = TS::split_head(rhs);
-        TuplePartialEqHelper::<TS::Head>::eq(lhs_head, rhs_head)
-            && TuplePartialEqHelper::<TS::Rest>::eq(lhs_rest, rhs_rest)
-    }
-    fn ne(lhs: T, rhs: T) -> bool {
-        let (lhs_head, lhs_rest) = TS::split_head(lhs);
-        let (rhs_head, rhs_rest) = TS::split_head(rhs);
-        TuplePartialEqHelper::<TS::Head>::ne(lhs_head, rhs_head)
-            || TuplePartialEqHelper::<TS::Rest>::ne(lhs_rest, rhs_rest)
-    }
-}
-
-impl DefaultTupleBase of Default<()> {
-    fn default() -> () {
-        ()
-    }
-}
-
-impl DefaultFixedSizedArray<T> of Default<[T; 0]> {
-    fn default() -> [T; 0] {
-        []
-    }
-}
-
-impl DefaultNext<
-    T,
-    impl TS: crate::metaprogramming::TupleSplit<T>,
-    +Default<TS::Head>,
-    +Default<TS::Rest>,
-    +Drop<TS::Head>,
-> of Default<T> {
-    fn default() -> T {
-        TS::reconstruct(Default::default(), Default::default())
-    }
-}
-
-impl FixedSizedArrayDrop<T, +Drop<T>, const N: u32> of Drop<[T; N]>;
-impl FixedSizedArrayCopy<T, +Copy<T>, const N: u32> of Copy<[T; N]>;
-
-impl TupleNextDestruct<
-    T,
-    impl TH: crate::metaprogramming::TupleSplit<T>,
-    +Destruct<TH::Head>,
-    +Destruct<TH::Rest>,
-    -Drop<T>,
-> of Destruct<T> {
-    fn destruct(self: T) nopanic {
-        let (_head, _rest) = TH::split_head(self);
-    }
 }

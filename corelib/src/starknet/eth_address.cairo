@@ -6,7 +6,6 @@
 use core::debug::PrintTrait;
 #[allow(unused_imports)]
 use core::integer::{U128TryIntoNonZero, U256TryIntoFelt252, u128_safe_divmod};
-use core::option::{Option, OptionTrait};
 use core::serde::Serde;
 use core::traits::{Into, TryInto};
 
@@ -22,7 +21,7 @@ impl EthAddressStorePacking of starknet::StorePacking<EthAddress, felt252> {
     }
 
     fn unpack(value: felt252) -> EthAddress {
-        EthAddress { address: value }
+        value.try_into().expect('StoreEthAddress - non u160')
     }
 }
 
@@ -68,12 +67,12 @@ pub(crate) impl EthAddressSerde of Serde<EthAddress> {
 
 impl EthAddressZero of core::num::traits::Zero<EthAddress> {
     fn zero() -> EthAddress {
-        0.try_into().unwrap()
+        EthAddress { address: 0 }
     }
 
     #[inline]
     fn is_zero(self: @EthAddress) -> bool {
-        core::num::traits::Zero::<felt252>::is_zero(self.address)
+        core::num::traits::Zero::<felt252>::is_zero(@self.address)
     }
 
     #[inline]

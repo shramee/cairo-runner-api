@@ -102,6 +102,9 @@ pub extern fn ec_point_unwrap(p: NonZeroEcPoint) -> (felt252, felt252) nopanic;
 /// Computes the negation of an elliptic curve point (-p).
 extern fn ec_neg(p: EcPoint) -> EcPoint nopanic;
 
+/// Computes the negation of a non-zero elliptic curve point (-p).
+extern fn ec_neg_nz(p: NonZeroEcPoint) -> NonZeroEcPoint nopanic;
+
 /// Checks whether the given `EcPoint` is the zero point.
 extern fn ec_point_is_zero(p: EcPoint) -> IsZeroResult<EcPoint> nopanic;
 
@@ -183,11 +186,7 @@ pub impl EcStateImpl of EcStateTrait {
     /// * `p` - The non-zero point to subtract
     #[inline]
     fn sub(ref self: EcState, p: NonZeroEcPoint) {
-        // TODO(orizi): Have a `ec_neg` for NonZeroEcPoint as well, or a `ec_state_sub`.
-        let p: EcPoint = p.into();
-        let p_neg = ec_neg(p);
-        let p_neg_nz = p_neg.try_into().unwrap();
-        ec_state_add(ref self, p_neg_nz);
+        ec_state_add(ref self, -p);
     }
 
     /// Adds the product `p * scalar` to the state.
@@ -205,11 +204,7 @@ pub impl EcStateImpl of EcStateTrait {
     ///
     /// # Returns
     ///
-    /// * `Option<NonZeroEcPoint>` - The resulting point, or None if the result is the zero point
-    ///
-    /// # Panics
-    ///
-    /// Panics if the result is the point at infinity.
+    /// * `Option<NonZeroEcPoint>` - The resulting point, or None if the result is the zero point.
     #[inline]
     fn finalize_nz(self: EcState) -> Option<NonZeroEcPoint> nopanic {
         ec_state_try_finalize_nz(self)
@@ -269,10 +264,6 @@ pub impl EcPointImpl of EcPointTrait {
     ///
     /// Returns `None` if no point with the given x-coordinate exists on the curve.
     ///
-    /// # Panics
-    ///
-    /// Panics if `x` is 0, as this would be the point at infinity.
-    ///
     /// # Examples
     ///
     /// ```
@@ -298,10 +289,6 @@ pub impl EcPointImpl of EcPointTrait {
     /// # Returns
     ///
     /// A tuple containing the (x, y) coordinates of the point.
-    ///
-    /// # Panics
-    ///
-    /// Panics if the point is the point at infinity.
     ///
     /// # Examples
     ///
@@ -378,17 +365,20 @@ impl EcPointNeg of Neg<EcPoint> {
     }
 }
 
+impl NonZeroEcPointNeg of Neg<NonZeroEcPoint> {
+    fn neg(a: NonZeroEcPoint) -> NonZeroEcPoint {
+        ec_neg_nz(a)
+    }
+}
+
 impl EcPointAdd of Add<EcPoint> {
     /// Computes the sum of two points on the curve.
-    // TODO(lior): Implement using a libfunc to make it more efficient.
     fn add(lhs: EcPoint, rhs: EcPoint) -> EcPoint {
-        let lhs_nz = match lhs.try_into() {
-            Some(pt) => pt,
-            None => { return rhs; },
+        let Some(lhs_nz) = lhs.try_into() else {
+            return rhs;
         };
-        let rhs_nz = match rhs.try_into() {
-            Some(pt) => pt,
-            None => { return lhs; },
+        let Some(rhs_nz) = rhs.try_into() else {
+            return lhs;
         };
         let mut state = ec_state_init();
         state.add(lhs_nz);

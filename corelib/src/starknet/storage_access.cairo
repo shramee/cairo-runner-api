@@ -26,7 +26,6 @@
 use core::RangeCheck;
 use core::array::ArrayTrait;
 use core::byte_array::ByteArrayTrait;
-use core::bytes_31::BYTES_IN_BYTES31;
 use core::option::OptionTrait;
 use core::serde::Serde;
 use core::traits::{Into, TryInto};
@@ -218,6 +217,11 @@ pub trait Store<T> {
     ///
     /// The operation writes zeroes to storage starting from the specified base address and offset,
     /// and continues for the size of the type as determined by the `size()` function.
+    ///
+    /// Note: This is a flat operation. It only zeros the storage slots that belong to this value as
+    /// determined by `size()`. It does not traverse or delete storage that is pointed to by
+    /// pointers within the value (e.g., ByteArray data stored via pointers). To fully clear such
+    /// nested data, users should handle clearing on the nested storage components as well.
     #[inline]
     fn scrub(
         address_domain: u32, base: StorageBaseAddress, offset: u8,
@@ -299,7 +303,7 @@ pub trait Store<T> {
 /// }
 /// ```
 ///
-/// By implementing `StorePacking` for `Sizes`, the `Sizes` will be stored in it's packed form,
+/// By implementing `StorePacking` for `Sizes`, the `Sizes` will be stored in its packed form,
 /// using a single storage slot instead of 3. When retrieved, it will automatically be unpacked back
 /// into the original type.
 pub trait StorePacking<T, PackedT> {
@@ -682,13 +686,16 @@ impl TupleNextStore<
     }
 }
 
+const RESULT_OK_INDICATOR: felt252 = 0;
+const RESULT_ERR_INDICATOR: felt252 = 1;
+
 impl ResultStore<T, E, +Store<T>, +Store<E>, +Drop<T>, +Drop<E>> of Store<Result<T, E>> {
     #[inline]
     fn read(address_domain: u32, base: StorageBaseAddress) -> SyscallResult<Result<T, E>> {
         let idx = Store::<felt252>::read(address_domain, base)?;
-        if idx == 0 {
+        if idx == RESULT_OK_INDICATOR {
             starknet::SyscallResult::Ok(Ok(Store::read_at_offset(address_domain, base, 1_u8)?))
-        } else if idx == 1 {
+        } else if idx == RESULT_ERR_INDICATOR {
             starknet::SyscallResult::Ok(Err(Store::read_at_offset(address_domain, base, 1_u8)?))
         } else {
             starknet::SyscallResult::Err(array!['Incorrect index:'])
@@ -701,11 +708,11 @@ impl ResultStore<T, E, +Store<T>, +Store<E>, +Drop<T>, +Drop<E>> of Store<Result
     ) -> SyscallResult<()> {
         match value {
             Ok(x) => {
-                Store::write(address_domain, base, 0)?;
+                Store::write(address_domain, base, RESULT_OK_INDICATOR)?;
                 Store::write_at_offset(address_domain, base, 1_u8, x)?;
             },
             Err(x) => {
-                Store::write(address_domain, base, 1)?;
+                Store::write(address_domain, base, RESULT_ERR_INDICATOR)?;
                 Store::write_at_offset(address_domain, base, 1_u8, x)?;
             },
         }
@@ -717,11 +724,11 @@ impl ResultStore<T, E, +Store<T>, +Store<E>, +Drop<T>, +Drop<E>> of Store<Result
         address_domain: u32, base: StorageBaseAddress, offset: u8,
     ) -> SyscallResult<Result<T, E>> {
         let idx = Store::<felt252>::read_at_offset(address_domain, base, offset)?;
-        if idx == 0 {
+        if idx == RESULT_OK_INDICATOR {
             starknet::SyscallResult::Ok(
                 Ok(Store::read_at_offset(address_domain, base, offset + 1_u8)?),
             )
-        } else if idx == 1 {
+        } else if idx == RESULT_ERR_INDICATOR {
             starknet::SyscallResult::Ok(
                 Err(Store::read_at_offset(address_domain, base, offset + 1_u8)?),
             )
@@ -736,11 +743,11 @@ impl ResultStore<T, E, +Store<T>, +Store<E>, +Drop<T>, +Drop<E>> of Store<Result
     ) -> SyscallResult<()> {
         match value {
             Ok(x) => {
-                Store::write_at_offset(address_domain, base, offset, 0)?;
+                Store::write_at_offset(address_domain, base, offset, RESULT_OK_INDICATOR)?;
                 Store::write_at_offset(address_domain, base, offset + 1_u8, x)?;
             },
             Err(x) => {
-                Store::write_at_offset(address_domain, base, offset, 0)?;
+                Store::write_at_offset(address_domain, base, offset, RESULT_ERR_INDICATOR)?;
                 Store::write_at_offset(address_domain, base, offset + 1_u8, x)?;
             },
         }
@@ -753,13 +760,16 @@ impl ResultStore<T, E, +Store<T>, +Store<E>, +Drop<T>, +Drop<E>> of Store<Result
     }
 }
 
+const OPTION_NONE_INDICATOR: felt252 = 0;
+const OPTION_SOME_INDICATOR: felt252 = 1;
+
 impl OptionStore<T, +Store<T>, +Drop<T>> of Store<Option<T>> {
     #[inline]
     fn read(address_domain: u32, base: StorageBaseAddress) -> SyscallResult<Option<T>> {
         let idx = Store::<felt252>::read(address_domain, base)?;
-        if idx == 1 {
+        if idx == OPTION_SOME_INDICATOR {
             starknet::SyscallResult::Ok(Some(Store::read_at_offset(address_domain, base, 1_u8)?))
-        } else if idx == 0 {
+        } else if idx == OPTION_NONE_INDICATOR {
             starknet::SyscallResult::Ok(None)
         } else {
             starknet::SyscallResult::Err(array!['Incorrect index:'])
@@ -770,10 +780,10 @@ impl OptionStore<T, +Store<T>, +Drop<T>> of Store<Option<T>> {
     fn write(address_domain: u32, base: StorageBaseAddress, value: Option<T>) -> SyscallResult<()> {
         match value {
             Some(x) => {
-                Store::write(address_domain, base, 1)?;
+                Store::write(address_domain, base, OPTION_SOME_INDICATOR)?;
                 Store::write_at_offset(address_domain, base, 1_u8, x)?;
             },
-            None(_) => { Store::write(address_domain, base, 0)?; },
+            None(_) => { Store::write(address_domain, base, OPTION_NONE_INDICATOR)?; },
         }
         starknet::SyscallResult::Ok(())
     }
@@ -783,11 +793,11 @@ impl OptionStore<T, +Store<T>, +Drop<T>> of Store<Option<T>> {
         address_domain: u32, base: StorageBaseAddress, offset: u8,
     ) -> SyscallResult<Option<T>> {
         let idx = Store::<felt252>::read_at_offset(address_domain, base, offset)?;
-        if idx == 1 {
+        if idx == OPTION_SOME_INDICATOR {
             starknet::SyscallResult::Ok(
                 Some(Store::read_at_offset(address_domain, base, offset + 1_u8)?),
             )
-        } else if idx == 0 {
+        } else if idx == OPTION_NONE_INDICATOR {
             starknet::SyscallResult::Ok(None)
         } else {
             starknet::SyscallResult::Err(array!['Incorrect index:'])
@@ -800,10 +810,12 @@ impl OptionStore<T, +Store<T>, +Drop<T>> of Store<Option<T>> {
     ) -> SyscallResult<()> {
         match value {
             Some(x) => {
-                Store::write_at_offset(address_domain, base, offset, 1)?;
+                Store::write_at_offset(address_domain, base, offset, OPTION_SOME_INDICATOR)?;
                 Store::write_at_offset(address_domain, base, offset + 1_u8, x)?;
             },
-            None(_x) => { Store::write_at_offset(address_domain, base, offset, 0)?; },
+            None(_x) => {
+                Store::write_at_offset(address_domain, base, offset, OPTION_NONE_INDICATOR)?;
+            },
         }
         starknet::SyscallResult::Ok(())
     }
@@ -872,32 +884,24 @@ fn inner_byte_array_pointer(address: StorageAddress, chunk: felt252) -> StorageB
 /// The length of the byte array is read from `address` at domain `address_domain`.
 /// For more info read the documentation of `ByteArrayStore`.
 fn inner_read_byte_array(address_domain: u32, address: StorageAddress) -> SyscallResult<ByteArray> {
-    let len: usize =
-        match starknet::syscalls::storage_read_syscall(address_domain, address)?.try_into() {
-        Some(x) => x,
-        None => { return SyscallResult::Err(array!['Invalid ByteArray length']); },
+    let Some::<usize>(len) = starknet::syscalls::storage_read_syscall(address_domain, address)?
+        .try_into() else {
+        return Err(array!['Invalid ByteArray length']);
     };
-    let (mut remaining_full_words, pending_word_len) = core::DivRem::div_rem(
-        len, BYTES_IN_BYTES31.try_into().unwrap(),
-    );
+    let (mut remaining_full_words, pending_word_len) = crate::byte_array::len_parts(len);
     let mut chunk = 0;
     let mut chunk_base = inner_byte_array_pointer(address, chunk);
     let mut index_in_chunk = 0_u8;
     let mut result: ByteArray = Default::default();
     loop {
         if remaining_full_words == 0 {
-            break Ok(());
+            break;
         }
-        let value =
-            match starknet::syscalls::storage_read_syscall(
-                address_domain, storage_address_from_base_and_offset(chunk_base, index_in_chunk),
-            ) {
-            Ok(value) => value,
-            Err(err) => { break Err(err); },
-        };
-        let value: bytes31 = match value.try_into() {
-            Some(x) => x,
-            None => { break Err(array!['Invalid value']); },
+        let value = starknet::syscalls::storage_read_syscall(
+            address_domain, storage_address_from_base_and_offset(chunk_base, index_in_chunk),
+        )?;
+        let Some::<bytes31>(value) = value.try_into() else {
+            return Err(array!['Invalid value']);
         };
         result.data.append(value);
         remaining_full_words -= 1;
@@ -911,11 +915,14 @@ fn inner_read_byte_array(address_domain: u32, address: StorageAddress) -> Syscal
                 0
             },
         };
-    }?;
+    }
     if pending_word_len != 0 {
         let pending_word = starknet::syscalls::storage_read_syscall(
             address_domain, storage_address_from_base_and_offset(chunk_base, index_in_chunk),
         )?;
+        if !core::byte_array::is_valid_pending_word(pending_word, pending_word_len) {
+            return Err(array!['Invalid pending word']);
+        }
         result.pending_word = pending_word;
         result.pending_word_len = pending_word_len;
     }

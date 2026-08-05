@@ -2,10 +2,11 @@
 core = "src"
 
 [config.global]
-version = "2.11.4"
-edition = "2024_07"
+edition = "2025_12"
+version = "2.20.0"
 
 [config.global.experimental_features]
-negative_impls = true
 associated_item_constraints = true
 coupons = true
+negative_impls = true
+user_defined_inline_macros = true

@@ -1,5 +1,4 @@
-use crate::integer;
-use crate::integer::{u512, u512_safe_div_rem_by_u256};
+use crate::integer::{self, u512, u512_safe_div_rem_by_u256};
 use crate::num::traits::{Bounded, Pow, Sqrt, WideMul, WideSquare, WrappingSub};
 use crate::test::test_utils::{assert_eq, assert_ge, assert_gt, assert_le, assert_lt, assert_ne};
 
@@ -26,7 +25,7 @@ fn test_u8_operators() {
     assert_le(1_u8, 4_u8, '1 <= 4');
     assert(!(4_u8 < 4_u8), '!(4 < 4)');
     assert_le(5_u8, 5_u8, '5 <= 5');
-    assert(!(5_u8 <= 4_u8), '!(5 <= 8)');
+    assert(!(5_u8 <= 4_u8), '!(5 <= 4)');
     assert_gt(5_u8, 2_u8, '5 > 2');
     assert_ge(5_u8, 2_u8, '5 >= 2');
     assert(!(3_u8 > 3_u8), '!(3 > 3)');
@@ -1284,7 +1283,7 @@ fn test_i8_operators() {
     assert_le(1_i8, 4_i8, '1 <= 4');
     assert(!(4_i8 < 4_i8), '!(4 < 4)');
     assert_le(5_i8, 5_i8, '5 <= 5');
-    assert(!(5_i8 <= 4_i8), '!(5 <= 8)');
+    assert(!(5_i8 <= 4_i8), '!(5 <= 4)');
     assert_gt(5_i8, 2_i8, '5 > 2');
     assert_ge(5_i8, 2_i8, '5 >= 2');
     assert(!(3_i8 > 3_i8), '!(3 > 3)');
@@ -1401,7 +1400,7 @@ fn test_i16_operators() {
     assert_le(1_i16, 4_i16, '1 <= 4');
     assert(!(4_i16 < 4_i16), '!(4 < 4)');
     assert_le(5_i16, 5_i16, '5 <= 5');
-    assert(!(5_i16 <= 4_i16), '!(5 <= 8)');
+    assert(!(5_i16 <= 4_i16), '!(5 <= 4)');
     assert_gt(5_i16, 2_i16, '5 > 2');
     assert_ge(5_i16, 2_i16, '5 >= 2');
     assert(!(3_i16 > 3_i16), '!(3 > 3)');
@@ -1516,7 +1515,7 @@ fn test_i32_operators() {
     assert_le(1_i32, 4_i32, '1 <= 4');
     assert(!(4_i32 < 4_i32), '!(4 < 4)');
     assert_le(5_i32, 5_i32, '5 <= 5');
-    assert(!(5_i32 <= 4_i32), '!(5 <= 8)');
+    assert(!(5_i32 <= 4_i32), '!(5 <= 4)');
     assert_gt(5_i32, 2_i32, '5 > 2');
     assert_ge(5_i32, 2_i32, '5 >= 2');
     assert(!(3_i32 > 3_i32), '!(3 > 3)');
@@ -1639,7 +1638,7 @@ fn test_i64_operators() {
     assert_le(1_i64, 4_i64, '1 <= 4');
     assert(!(4_i64 < 4_i64), '!(4 < 4)');
     assert_le(5_i64, 5_i64, '5 <= 5');
-    assert(!(5_i64 <= 4_i64), '!(5 <= 8)');
+    assert(!(5_i64 <= 4_i64), '!(5 <= 4)');
     assert_gt(5_i64, 2_i64, '5 > 2');
     assert_ge(5_i64, 2_i64, '5 >= 2');
     assert(!(3_i64 > 3_i64), '!(3 > 3)');
@@ -1764,11 +1763,16 @@ fn test_i128_operators() {
         @-0x80000000000000000000000000000000_i128,
         'failed MIN_I128 as mul result',
     );
+    assert_eq(
+        @(1_i128 * 0x7fffffffffffffffffffffffffffffff_i128),
+        @0x7fffffffffffffffffffffffffffffff_i128,
+        'failed MAX_I128 as mul result',
+    );
     assert_lt(1_i128, 4_i128, '1 < 4');
     assert_le(1_i128, 4_i128, '1 <= 4');
     assert(!(4_i128 < 4_i128), '!(4 < 4)');
     assert_le(5_i128, 5_i128, '5 <= 5');
-    assert(!(5_i128 <= 4_i128), '!(5 <= 8)');
+    assert(!(5_i128 <= 4_i128), '!(5 <= 4)');
     assert_gt(5_i128, 2_i128, '5 > 2');
     assert_ge(5_i128, 2_i128, '5 >= 2');
     assert(!(3_i128 > 3_i128), '!(3 > 3)');
@@ -1830,27 +1834,56 @@ fn test_i128_add_underflow() {
 }
 
 #[test]
-#[should_panic]
+#[should_panic(expected: ('i128_mul Overflow',))]
 fn test_i128_mul_overflow_1() {
     0x10000000000000000000000000000000_i128 * 0x10000000000000000000000000000000_i128;
 }
 
 #[test]
-#[should_panic]
+#[should_panic(expected: ('i128_mul Overflow',))]
 fn test_i128_mul_overflow_2() {
     0x11000000000000000000000000000000_i128 * 0x10000000000000000000000000000000_i128;
 }
 
 #[test]
-#[should_panic]
+#[should_panic(expected: ('i128_mul Overflow',))]
 fn test_i128_mul_overflow_3() {
     2_i128 * 0x40000000000000000000000000000000_i128;
+}
+
+#[test]
+#[should_panic(expected: ('i128_mul Overflow',))]
+fn test_i128_mul_overflow_min_times_minus_one() {
+    -0x80000000000000000000000000000000_i128 * -1_i128;
 }
 
 #[test]
 #[should_panic(expected: 'attempt to divide with overflow')]
 fn test_i128_divmod_overflow() {
     -0x80000000000000000000000000000000_i128 / -1_i128;
+}
+
+#[test]
+fn test_signed_div_rem_assign() {
+    // `i32`/`i64`/`i128` previously lacked `/=` and `%=` (only `i8`/`i16` had them).
+    let mut a: i32 = 10;
+    a /= 3;
+    assert_eq!(a, 3);
+    let mut a: i32 = 10;
+    a %= 3;
+    assert_eq!(a, 1);
+    let mut a: i64 = -20;
+    a /= 4;
+    assert_eq!(a, -5);
+    let mut a: i64 = -20;
+    a %= 7;
+    assert_eq!(a, -6);
+    let mut a: i128 = 100;
+    a /= -9;
+    assert_eq!(a, -11);
+    let mut a: i128 = 17;
+    a %= 5;
+    assert_eq!(a, 2);
 }
 
 #[test]
@@ -1872,15 +1905,76 @@ fn test_signed_int_diff() {
     assert_eq(@integer::i128_diff(3, 5).unwrap_err(), @~(2 - 1), 'i128: 3 - 5 == -2');
 }
 
-mod bounded_int {
-    use crate::RangeCheck;
-    use crate::internal::bounded_int;
-    use crate::internal::bounded_int::{
-        AddHelper, BoundedInt, ConstrainHelper, DivRemHelper, MulHelper, SubHelper, UnitInt,
-    };
+#[inline(never)]
+fn noopt<T>(t: T) -> T {
+    t
+}
 
-    extern fn downcast<T, S>(index: T) -> Option<S> implicits(RangeCheck) nopanic;
-    extern fn upcast<T, S>(index: T) -> S nopanic;
+#[test]
+fn test_signed_int_neg() {
+    assert_eq!(-noopt(1), -1_i8);
+    assert_eq!(-noopt(0), 0_i8);
+    assert_eq!(-noopt(-1), 1_i8);
+    assert_eq!(-noopt(Bounded::<i8>::MAX), Bounded::<i8>::MIN + 1);
+    assert_eq!(-noopt(Bounded::<i8>::MIN + 1), Bounded::<i8>::MAX);
+    assert_eq!(-noopt(1), -1_i16);
+    assert_eq!(-noopt(0), 0_i16);
+    assert_eq!(-noopt(-1), 1_i16);
+    assert_eq!(-noopt(Bounded::<i16>::MAX), Bounded::<i16>::MIN + 1);
+    assert_eq!(-noopt(Bounded::<i16>::MIN + 1), Bounded::<i16>::MAX);
+    assert_eq!(-noopt(1), -1_i32);
+    assert_eq!(-noopt(0), 0_i32);
+    assert_eq!(-noopt(-1), 1_i32);
+    assert_eq!(-noopt(Bounded::<i32>::MAX), Bounded::<i32>::MIN + 1);
+    assert_eq!(-noopt(Bounded::<i32>::MIN + 1), Bounded::<i32>::MAX);
+    assert_eq!(-noopt(1), -1_i64);
+    assert_eq!(-noopt(0), 0_i64);
+    assert_eq!(-noopt(-1), 1_i64);
+    assert_eq!(-noopt(Bounded::<i64>::MAX), Bounded::<i64>::MIN + 1);
+    assert_eq!(-noopt(Bounded::<i64>::MIN + 1), Bounded::<i64>::MAX);
+    assert_eq!(-noopt(1), -1_i128);
+    assert_eq!(-noopt(0), 0_i128);
+    assert_eq!(-noopt(-1), 1_i128);
+    assert_eq!(-noopt(Bounded::<i128>::MAX), Bounded::<i128>::MIN + 1);
+    assert_eq!(-noopt(Bounded::<i128>::MIN + 1), Bounded::<i128>::MAX);
+}
+
+#[test]
+#[should_panic(expected: 'i8_neg Underflow')]
+fn test_signed_int_neg_i8_min() {
+    -noopt(Bounded::<i8>::MIN);
+}
+
+#[test]
+#[should_panic(expected: 'i16_neg Underflow')]
+fn test_signed_int_neg_i16_min() {
+    -noopt(Bounded::<i16>::MIN);
+}
+
+#[test]
+#[should_panic(expected: 'i32_neg Underflow')]
+fn test_signed_int_neg_i32_min() {
+    -noopt(Bounded::<i32>::MIN);
+}
+
+#[test]
+#[should_panic(expected: 'i64_neg Underflow')]
+fn test_signed_int_neg_i64_min() {
+    -noopt(Bounded::<i64>::MIN);
+}
+
+#[test]
+#[should_panic(expected: 'i128_neg Underflow')]
+fn test_signed_int_neg_i128_min() {
+    -noopt(Bounded::<i128>::MIN);
+}
+
+#[feature("bounded-int-utils")]
+mod bounded_int {
+    use crate::internal::bounded_int::{
+        self, AddHelper, BoundedInt, ConstrainHelper, DivRemHelper, MulHelper, SubHelper, UnitInt,
+        downcast, upcast,
+    };
 
     const U128_UPPER: felt252 = 0x100000000000000000000000000000000;
     const U128_MAX: felt252 = U128_UPPER - 1;

@@ -6,7 +6,7 @@
 //!
 //! System calls enable a contract to require services from the Starknet OS. You can use system
 //! calls in a function to get information that depends on the broader state of Starknet, such as
-//! the current timestamp of the address of the caller, but also to modify the state of Starknet by,
+//! the current timestamp or the address of the caller, but also to modify the state of Starknet by,
 //! for example, storing values in a contract's storage or deploying new contracts.
 
 use core::gas::GasBuiltin;
@@ -70,10 +70,10 @@ pub extern fn get_block_hash_syscall(
     block_number: u64,
 ) -> SyscallResult<felt252> implicits(GasBuiltin, System) nopanic;
 
-/// Gets information about the currently executing block and the transactions in the block. For a
-/// complete description of this information, see [`Execution information`].
-///
+/// Gets information about the currently executing block and the transactions within it.
+/// For a complete description of this information, see [`Execution information`].
 /// When an account’s `__validate__`, `__validate_deploy__`, or `__validate_declare__` function
+///
 /// calls `get_execution_info`, the return values for `block_timestamp` and `block_number` are
 /// modified as follows:
 /// * `block_timestamp` returns the hour, rounded down to the nearest hour.
@@ -98,6 +98,17 @@ pub extern fn get_execution_info_syscall() -> SyscallResult<
 /// * A box containing the current V2 execution information.
 pub extern fn get_execution_info_v2_syscall() -> SyscallResult<
     Box<starknet::info::v2::ExecutionInfo>,
+> implicits(GasBuiltin, System) nopanic;
+
+/// Gets information about the current execution, version 3.
+/// This syscall should not be called directly. Instead, use
+/// `starknet::info::get_execution_info`.
+///
+/// # Returns
+///
+/// * A box containing the current V3 execution information.
+pub extern fn get_execution_info_v3_syscall() -> SyscallResult<
+    Box<starknet::info::v3::ExecutionInfo>,
 > implicits(GasBuiltin, System) nopanic;
 
 /// Calls the requested function in any previously declared class.
@@ -204,13 +215,30 @@ pub extern fn keccak_syscall(
 ///
 /// # Returns
 ///
-/// * The next SHA-256 state of the input with the givens state.
+/// * The next SHA-256 state of the input with the given state.
 ///
 /// The system call does not add any padding and the input needs to be a multiple of 512 bits
 /// (== 16 u32 word).
 pub extern fn sha256_process_block_syscall(
     state: core::sha256::Sha256StateHandle, input: Box<[u32; 16]>,
 ) -> SyscallResult<core::sha256::Sha256StateHandle> implicits(GasBuiltin, System) nopanic;
+
+/// Computes the next SHA-512 state of the input with the given state.
+///
+/// # Arguments
+///
+/// * `state` - The current SHA-512 state.
+/// * `input` - The input provided to compute the next SHA-512 state.
+///
+/// # Returns
+///
+/// * The next SHA-512 state of the input with the given state.
+///
+/// The system call does not add any padding and the input needs to be a multiple of 1024 bits
+/// (== 16 u64 word).
+pub extern fn sha512_process_block_syscall(
+    state: core::sha2_64_core::Sha512StateHandle, input: Box<[u64; 16]>,
+) -> SyscallResult<core::sha2_64_core::Sha512StateHandle> implicits(GasBuiltin, System) nopanic;
 
 /// Invokes the given entry point as a v0 meta transaction.
 ///
@@ -223,7 +251,7 @@ pub extern fn sha256_process_block_syscall(
 ///
 /// NOTE: This syscall should only be used to allow support for old version-0 bound accounts,
 /// and should not be used for other purposes.
-extern fn meta_tx_v0_syscall(
+pub extern fn meta_tx_v0_syscall(
     address: ContractAddress,
     entry_point_selector: felt252,
     calldata: Span<felt252>,

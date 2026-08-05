@@ -27,9 +27,9 @@
 /// `FnOnce` is implemented automatically by closures that might consume captured
 /// variables.
 ///
-/// ```
 /// # Examples
 ///
+/// ```
 /// fn consume_with_relish<
 ///     F, O, +Drop<F>, +core::ops::FnOnce<F, ()>[Output: O], +core::fmt::Display<O>, +Drop<O>,
 /// >(
@@ -48,6 +48,7 @@
 ///   let consume_and_return_x = || x;
 ///   consume_with_relish(consume_and_return_x);
 ///   // `consume_and_return_x` can no longer be invoked at this point
+/// ```
 pub trait FnOnce<T, Args> {
     /// The returned type after the call operator is used.
     type Output;
@@ -68,7 +69,7 @@ impl FnOnceImpl<T, Args, +Destruct<T>, +Fn<T, Args>> of FnOnce<T, Args> {
 ///
 /// Instances of `Fn` can be called repeatedly.
 ///
-/// `Fn` is implemented automatically by closures which only whose captured variable are all `Copy`.
+/// `Fn` is implemented automatically by closures whose captured variables are all `Copy`.
 /// Additionally, for any type `F` that implements `Fn`, `@F` implements `Fn`, too.
 ///
 /// Since [`FnOnce`] is implemented for all implementers  of `Fn`, any instance of `Fn` can be used
