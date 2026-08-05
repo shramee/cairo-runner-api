@@ -4,19 +4,21 @@ use cairo_lang_runner::{RunResultValue, SierraCasmRunner};
 use cairo_lang_sierra::program::Program;
 use cairo_lang_sierra_to_casm::metadata::MetadataComputationConfig;
 use cairo_lang_test_plugin::{
-    compile_test_prepared_db,
+    TestConfig, TestsCompilationConfig, compile_test_prepared_db,
     test_config::{PanicExpectation, TestExpectation},
-    test_plugin_suite, TestConfig, TestsCompilationConfig,
+    test_plugin_suite,
 };
-use cairo_lang_test_runner::{RunProfilerConfig, TestRunConfig};
+use cairo_lang_test_runner::TestRunConfig;
 
 use std::sync::Mutex;
 
-use anyhow::{bail, Context, Result};
+use anyhow::{Context, Result, bail};
 use cairo_lang_runner::ProfilingInfoCollectionConfig;
 use cairo_lang_starknet::{contract::ContractInfo, starknet_plugin_suite};
+use cairo_lang_utils::casts::IntoOrPanic;
 use cairo_lang_utils::ordered_hash_map::OrderedHashMap;
 // use rayon::prelude::{IntoParallelIterator, ParallelIterator};
+use num_traits::ToPrimitive;
 use starknet_types_core::felt::Felt as Felt252;
 
 use crate::main_runner::setup_input_string_project;
@@ -70,7 +72,7 @@ pub fn run_cairo_tests(code: String) -> anyhow::Result<TestsSummary> {
     db_builder.with_default_plugin_suite(starknet_plugin_suite());
     let db = &mut db_builder.build()?;
 
-    let crate_id = setup_input_string_project(db, code)?;
+    let crate_input = setup_input_string_project(db, code)?;
 
     let mut diagnostics = String::new();
 
@@ -80,14 +82,18 @@ pub fn run_cairo_tests(code: String) -> anyhow::Result<TestsSummary> {
             starknet: true,
             add_statements_functions: false,
             add_statements_code_locations: false,
+            add_functions_debug_info: false,
+            add_type_names: false,
+            replace_ids: false,
             contract_declarations: None,
             contract_crate_ids: None,
             executable_crate_ids: None,
         },
-        vec![crate_id],
+        vec![crate_input.clone()],
         DiagnosticsReporter::callback(|diagnostic| {
             diagnostics += format!("{}\n", diagnostic).as_str()
-        }),
+        })
+        .with_crates(&[crate_input.clone()]),
     ) {
         Ok(compiled) => compiled,
         Err(err) => {
@@ -99,7 +105,7 @@ pub fn run_cairo_tests(code: String) -> anyhow::Result<TestsSummary> {
         filter: "".into(),
         include_ignored: false,
         ignored: false,
-        run_profiler: RunProfilerConfig::None,
+        profiler_config: None,
         gas_enabled: false,
         print_resource_usage: false,
     };
@@ -162,12 +168,10 @@ pub fn run_tests(
         sierra_program.clone(),
         Some(MetadataComputationConfig::default()),
         contracts_info,
-        match config.run_profiler {
-            RunProfilerConfig::None => None,
-            RunProfilerConfig::Cairo | RunProfilerConfig::Sierra => {
-                Some(ProfilingInfoCollectionConfig::default())
-            }
-        },
+        config
+            .profiler_config
+            .as_ref()
+            .map(ProfilingInfoCollectionConfig::from_profiler_config),
     )
     .with_context(|| "Failed setting up runner.")?;
     let suffix = if named_tests.len() != 1 { "s" } else { "" };
@@ -221,9 +225,17 @@ fn run_single_test(
                     },
                 },
             },
-            gas_usage: result
-                .gas_counter
-                .map(|f| *f.to_bigint().to_u64_digits().1.first().unwrap_or(&0) as i64),
+            gas_usage: test
+                .available_gas
+                .zip(result.gas_counter)
+                .map(|(before, after)| {
+                    before.into_or_panic::<i64>() - after.to_bigint().to_i64().unwrap()
+                })
+                .or_else(|| {
+                    runner
+                        .initial_required_gas(func)
+                        .map(|gas| gas.into_or_panic::<i64>())
+                }),
             // used_resources: result.used_resources,
             // profiling_info: result.profiling_info,
         }),
@@ -279,9 +291,10 @@ fn main(){// this is some Cairo code
             Err(e) => {
                 let e = e.to_string();
                 assert!(e.contains("Mismatched types. The type `core::felt252` cannot be created from a string literal."));
-                assert!(e
-                    .to_string()
-                    .contains("assert(false, \"fail diagnostics\");"));
+                assert!(
+                    e.to_string()
+                        .contains("assert(false, \"fail diagnostics\");")
+                );
                 assert!(e.contains("  ^^^^^^^^^^^^^^^^^")); // some sorta pointer
             }
         }
@@ -298,8 +311,8 @@ fn main(){// this is some Cairo code
         match run_cairo_tests(code.to_string()) {
             Ok(output) => {
                 assert!(output.passed.is_empty());
-                assert!(output.failed.len() == 1);
-                assert!(output.failed_run_results.len() == 1);
+                assert_eq!(output.failed.len(), 1);
+                assert_eq!(output.failed_run_results.len(), 1);
                 assert!(output.notes.contains("test lib::test_failing ... fail"));
             }
             Err(e) => panic!("Error: {}", e),
@@ -316,10 +329,10 @@ fn main(){// this is some Cairo code
     "#;
         match run_cairo_tests(code.to_string()) {
             Ok(output) => {
-                assert!(output.passed.is_empty());
-                assert!(output.failed.len() == 1);
-                assert!(output.failed_run_results.len() == 1);
-                assert!(output.notes.contains("test lib::test_failing ... fail"));
+                assert_eq!(output.passed.len(), 1);
+                assert!(output.failed.is_empty());
+                assert!(output.failed_run_results.is_empty());
+                assert!(output.notes.contains("test lib::test_pass ... ok"));
             }
             Err(e) => panic!("Error: {}", e),
         }
@@ -381,7 +394,7 @@ mod test {
                 assert!(res.failed_run_results.is_empty());
                 assert!(res.notes.contains("test_contract_view ... ok"));
             }
-            Err(e) => println!("\n\nError: ```{}```\n\n", e),
+            Err(e) => panic!("Error: {}", e),
         }
     }
 }

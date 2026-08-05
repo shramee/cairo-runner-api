@@ -4,12 +4,13 @@ use cairo_lang_compiler::{
 };
 use cairo_lang_diagnostics::ToOption;
 use cairo_lang_filesystem::{
-    db::{CrateConfiguration, FilesGroupEx},
-    ids::{CrateId, Directory},
+    db::CrateConfiguration,
+    ids::{CrateId, CrateInput, Directory, SmolStrId},
+    set_crate_config,
 };
 use cairo_lang_formatter::cairo_formatter::FormattableInput;
-use cairo_lang_runner::{casm_run::format_next_item, SierraCasmRunner, StarknetState};
-use cairo_lang_semantic::{db::SemanticGroup, test_utils::get_crate_semantic_diagnostics};
+use cairo_lang_runner::{SierraCasmRunner, StarknetState, casm_run::format_next_item};
+use cairo_lang_semantic::test_utils::get_crate_semantic_diagnostics;
 use cairo_lang_sierra_generator::{
     db::SierraGenGroup,
     program_generator::SierraProgramWithDebug,
@@ -19,25 +20,31 @@ use cairo_lang_starknet::{
     contract::{find_contracts, get_contracts_info},
     starknet_plugin_suite,
 };
-use cairo_lang_utils::Upcast;
-use std::{collections::BTreeMap, sync::Arc};
+use cairo_lang_utils::Intern;
+use salsa::Database;
+use std::collections::BTreeMap;
 
 const MEMORY_OUTPUT: bool = false;
 
 pub fn setup_input_string_project(
-    db: &mut dyn SemanticGroup,
+    db: &mut dyn Database,
     input: String,
-) -> Result<CrateId, ProjectError> {
-    let crate_id = CrateId::plain(db, "lib");
-    let file_id = FormattableInput::to_file_id(&input, db.as_files_group_mut()).unwrap();
+) -> Result<CrateInput, ProjectError> {
+    let crate_id = CrateId::plain(db, SmolStrId::from(db, "lib"));
+    let file_id = FormattableInput::to_file_id(&input, db).unwrap();
 
     let dir = Directory::Virtual {
         files: BTreeMap::from([("lib.cairo".into(), file_id)]),
         dirs: BTreeMap::new(),
     };
 
-    db.set_crate_config(crate_id, Some(CrateConfiguration::default_for_root(dir)));
-    Ok(crate_id)
+    set_crate_config!(
+        db,
+        crate_id,
+        Some(CrateConfiguration::default_for_root(dir))
+    );
+    let crate_id = CrateId::plain(db, SmolStrId::from(db, "lib"));
+    Ok(crate_id.long(db).clone().into_crate_input(db))
 }
 
 pub fn run_cairo_code(code: String) -> anyhow::Result<String> {
@@ -48,28 +55,35 @@ pub fn run_cairo_code(code: String) -> anyhow::Result<String> {
 
     let db = &mut db_builder.build()?;
 
-    let main_crate_id = setup_input_string_project(db, code).unwrap();
+    let main_crate_input = setup_input_string_project(db, code).unwrap();
 
-    let mut reporter = DiagnosticsReporter::stderr().with_crates(&[main_crate_id]);
+    let mut diagnostics = String::new();
+    let mut reporter = DiagnosticsReporter::callback(|diagnostic| {
+        diagnostics += format!("{}\n", diagnostic).as_str()
+    })
+    .with_crates(&[main_crate_input.clone()]);
 
     if reporter.check(db) {
+        let main_crate_id = main_crate_input.clone().into_crate_long_id(db).intern(db);
         let semantic_errors = get_crate_semantic_diagnostics(db, main_crate_id).format(db);
         anyhow::bail!(semantic_errors);
     }
 
+    let main_crate_ids = CrateInput::into_crate_ids(db, [main_crate_input]);
+    let main_crate_id = main_crate_ids[0];
+
     let SierraProgramWithDebug {
-        program: mut sierra_program,
+        program: sierra_program,
         debug_info: _,
-    } = Arc::unwrap_or_clone(
-        db.get_sierra_program([main_crate_id.clone()].into())
-            .to_option()
-            .with_context(|| "Compilation failed without any diagnostics.")?,
-    );
+    } = db
+        .get_sierra_program([main_crate_id].into())
+        .to_option()
+        .with_context(|| "Compilation failed without any diagnostics.")?;
 
     let replacer = DebugReplacer { db };
-    replacer.enrich_function_names(&mut sierra_program);
+    replacer.enrich_function_names(&mut sierra_program.clone());
 
-    let contracts = find_contracts((*db).upcast(), &[main_crate_id]);
+    let contracts = find_contracts(db, &[main_crate_id]);
     let contracts_info = get_contracts_info(db, contracts, &replacer)?;
     let sierra_program = replacer.apply(&sierra_program);
 
@@ -77,6 +91,7 @@ pub fn run_cairo_code(code: String) -> anyhow::Result<String> {
         .with_context(|| "Failed to create Sierra runner.")
         .unwrap();
 
+    println!("Running");
     let result = runner
         .run_function_with_starknet_context(
             runner.find_function("::main")?,
@@ -86,6 +101,7 @@ pub fn run_cairo_code(code: String) -> anyhow::Result<String> {
         )
         .with_context(|| "Failed to run the function.")
         .unwrap();
+    println!("Run finished");
 
     match result.value {
         cairo_lang_runner::RunResultValue::Success(values) => {
