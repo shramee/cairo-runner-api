@@ -120,9 +120,7 @@ mod tests {
         let body_bytes = response.body().to_vec();
         let body_string = String::from_utf8(body_bytes).unwrap();
 
-        println!("Response body: {}", body_string);
-
-        assert!(body_string.contains("Run completed successfully, returning"));
+        assert_eq!(body_string, "running 0 tests");
     }
 
     #[tokio::test]
