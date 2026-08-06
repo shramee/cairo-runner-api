@@ -48,14 +48,22 @@ pub fn setup_input_string_project(
 }
 
 pub fn run_cairo_code(code: String) -> anyhow::Result<String> {
-    let mut output = "".into();
     let mut db_builder = RootDatabase::builder();
     db_builder.detect_corelib();
     db_builder.with_default_plugin_suite(starknet_plugin_suite());
 
     let db = &mut db_builder.build()?;
+    run_cairo_code_in_db(db, code)
+}
 
-    let main_crate_input = setup_input_string_project(db, code).unwrap();
+/// Runs Cairo code using an already configured database.
+///
+/// This is used by the WebAssembly runner, which supplies the same compiler
+/// database with corelib registered as a virtual filesystem instead of reading
+/// it from disk.
+pub fn run_cairo_code_in_db(db: &mut RootDatabase, code: String) -> anyhow::Result<String> {
+    let mut output = String::new();
+    let main_crate_input = setup_input_string_project(db, code)?;
 
     let mut diagnostics = String::new();
     let mut reporter = DiagnosticsReporter::callback(|diagnostic| {
@@ -88,10 +96,8 @@ pub fn run_cairo_code(code: String) -> anyhow::Result<String> {
     let sierra_program = replacer.apply(&sierra_program);
 
     let runner = SierraCasmRunner::new(sierra_program.clone(), None, contracts_info, None)
-        .with_context(|| "Failed to create Sierra runner.")
-        .unwrap();
+        .with_context(|| "Failed to create Sierra runner.")?;
 
-    println!("Running");
     let result = runner
         .run_function_with_starknet_context(
             runner.find_function("::main")?,
@@ -99,9 +105,7 @@ pub fn run_cairo_code(code: String) -> anyhow::Result<String> {
             None,
             StarknetState::default(),
         )
-        .with_context(|| "Failed to run the function.")
-        .unwrap();
-    println!("Run finished");
+        .with_context(|| "Failed to run the function.")?;
 
     match result.value {
         cairo_lang_runner::RunResultValue::Success(values) => {
