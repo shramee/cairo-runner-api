@@ -9,6 +9,8 @@ All notable changes to the `cairo-runner` npm package.
 - smaller package size with overwritten d.ts const
 - Prevented webpack and other browser bundlers from resolving the optional
   Node-only `node:fs/promises` import.
+- Removed wasm-bindgen's unused `.wasm` URL fallback so bundlers use only the
+  embedded base64 module.
 
 ## [0.2.0] - 2026-08-06
 

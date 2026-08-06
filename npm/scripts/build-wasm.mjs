@@ -20,6 +20,25 @@ execFileSync(wasmBindgen, [
   "--out-name", "cairo_runner_wasm",
 ], { stdio: "inherit" });
 
+// wasm-bindgen's web target assumes its .wasm file will be shipped beside the
+// generated JavaScript and emits a static `new URL("...wasm", import.meta.url)`
+// fallback. The package always passes the embedded module to this initializer,
+// but webpack still tries to resolve that unused URL while building. Remove the
+// fallback so bundlers do not look for a .wasm asset that we intentionally omit.
+const gluePath = join(outDir, "cairo_runner_wasm.js");
+const glue = readFileSync(gluePath, "utf8");
+const wasmFileFallback = /module_or_path\s*=\s*new URL\(\s*(['"])[A-Za-z0-9_-]+\.wasm\1\s*,\s*import\.meta\.url\s*\)\s*;/m;
+if (!wasmFileFallback.test(glue)) {
+  throw new Error("Unable to find wasm-bindgen's default .wasm URL fallback");
+}
+writeFileSync(
+  gluePath,
+  glue.replace(
+    wasmFileFallback,
+    `throw new Error('The embedded wasm module must be provided by the cairo-runner loader');`,
+  ),
+);
+
 // Embed the wasm binary as base64 into a TypeScript module inside src/ so the
 // package ships no separate .wasm asset and loads it from an in-memory data URL.
 const bgWasmPath = join(outDir, "cairo_runner_wasm_bg.wasm");
