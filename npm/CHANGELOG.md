@@ -1,0 +1,24 @@
+# Changelog
+
+All notable changes to the `cairo-runner` npm package.
+
+## [0.2.0] - 2026-08-06
+
+### Changed
+
+- Wasm binary is now embedded as base64 inside the JS bundle and loaded from an
+  in-memory `data:` URL — the package no longer ships a separate `.wasm` file.
+- Build order updated so wasm embedding runs before TypeScript compilation.
+
+### Added
+
+- `src/generated/` directory produced by `scripts/build-wasm.mjs` containing the
+  base64-encoded wasm module (generated at build time, gitignored).
+
+## [0.1.0] - 2026-08-06
+
+### Added
+
+- Initial release: Cairo runner compiled to WebAssembly with JS bindings for
+  browser, Node, and Deno.
+- `init()` / `run()` / `test()` API.
