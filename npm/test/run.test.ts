@@ -22,6 +22,14 @@ describe("cairo runner wasm", () => {
     expect(res.message).toContain("Function with suffix `::main` to run not found.");
   }, RUN_TIMEOUT);
 
+  it("surfaces parser diagnostics", async () => {
+    const code = "fn main() {} }";
+    const res = await run(code);
+    expect(res.success).toBe(false);
+    expect(res.message).toContain("error[");
+    expect(res.message).toContain(code);
+  }, RUN_TIMEOUT);
+
   it("runs zero tests on a main-only file", async () => {
     const res = await test("fn main() -> felt252 {0x25}");
     expect(res.success).toBe(true);

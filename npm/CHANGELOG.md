@@ -11,6 +11,8 @@ All notable changes to the `cairo-runner` npm package.
   Node-only `node:fs/promises` import.
 - Removed wasm-bindgen's unused `.wasm` URL fallback so bundlers use only the
   embedded base64 module.
+- Compilation responses now include parser diagnostics instead of returning an
+  empty message for syntax-only failures.
 
 ## [0.2.0] - 2026-08-06
 
