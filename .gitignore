@@ -1,1 +1,4 @@
 /target
+/.npm-cache
+/.pnpm-store
+/.rustup-tmp
