@@ -16,7 +16,7 @@
   },
   "scripts": {
     "clean": "node scripts/clean.mjs",
-    "build": "npm run clean && tsc -p tsconfig.json && npm run build:wasm",
+    "build": "npm run clean && npm run build:wasm && tsc -p tsconfig.json",
     "build:wasm": "node scripts/build-wasm.mjs",
     "prepack": "npm run build",
     "test": "npm run build && vitest run",

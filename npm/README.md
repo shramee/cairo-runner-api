@@ -42,7 +42,7 @@ Requires a Rust toolchain with the `wasm32-unknown-unknown` target:
 rustup target add wasm32-unknown-unknown
 cargo install wasm-bindgen-cli --version 0.2.125 --locked
 cargo build -p cairo-runner-wasm --target wasm32-unknown-unknown --release
-pnpm build  # generates wasm-bindgen glue and compiles TypeScript into dist/
+pnpm build  # generates wasm-bindgen glue + embedded base64 wasm, compiles TypeScript into dist/
 ```
 
 ## Publishing
@@ -67,8 +67,9 @@ npm pack --dry-run  # inspect the tarball contents and size
 ```
 
 Verify the dry-run output shows exactly the expected files: `dist/*` (JS, .d.ts,
-wasm, sourcemaps), `README.md`, `LICENSE`, `package.json`. The packaged wasm is
-large (~20 MB unpacked) because it embeds the corelib — this is expected.
+sourcemaps), `README.md`, `LICENSE`, `package.json`. The wasm is embedded as
+base64 inside the JS bundle (large, ~27 MB of source text) because it embeds the
+corelib — this is expected.
 
 ### Publish
 
@@ -98,4 +99,5 @@ node -e "import('cairo-runner').then(async m => { await m.init(); const r = awai
 
 You should see `Run completed successfully, returning [37]`.
 
-The loader reads the packaged file in Node and uses `fetch` in browser hosts.
+The wasm is embedded as base64 in the JS bundle and loaded from an in-memory
+`data:` URL, so no `.wasm` file ships with the package.
