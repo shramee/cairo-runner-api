@@ -7,7 +7,7 @@ source code, get back a JSON response with the run output or test results.
 ## Usage
 
 ```ts
-import { init, run, test } from "cairo-runner-wasm";
+import { init, run, test } from "cairo-runner";
 
 await init();
 
