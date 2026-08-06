@@ -2,6 +2,7 @@ import initGenerated, {
   run as generatedRun,
   test as generatedTest,
 } from "./cairo_runner_wasm.js";
+import { WASM_BASE64 } from "./generated/cairo_runner_wasm_bg.js";
 
 type WasmBytesSource = BufferSource | URL | string;
 export type WasmSource = WebAssembly.Module | WasmBytesSource;
@@ -9,7 +10,7 @@ export type WasmSource = WebAssembly.Module | WasmBytesSource;
 let loaded = false;
 
 function defaultWasmUrl(): URL {
-  return new URL("./cairo_runner_wasm_bg.wasm", import.meta.url);
+  return new URL(`data:application/wasm;base64,${WASM_BASE64}`);
 }
 
 async function readWasm(source: WasmBytesSource): Promise<BufferSource> {
