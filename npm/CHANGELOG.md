@@ -2,6 +2,12 @@
 
 All notable changes to the `cairo-runner` npm package.
 
+## [0.3.1] - 2026-08-06
+
+### Changed
+
+- Tweak release.
+
 ## [0.3.0] - 2026-08-06
 
 ### Changed

@@ -34,6 +34,10 @@ console.log(tests.message);
   and `runCairoTests(code)` — compatibility aliases.
 - `CairoRunResponse` — `{ message: string, success: boolean }`.
 
+## Changelog
+
+See [CHANGELOG.md](./CHANGELOG.md) for release history.
+
 ## Building the wasm
 
 Requires a Rust toolchain with the `wasm32-unknown-unknown` target:

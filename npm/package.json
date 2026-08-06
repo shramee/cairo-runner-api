@@ -1,13 +1,18 @@
 {
   "name": "cairo-runner",
-  "version": "0.3.0",
+  "version": "0.3.1",
   "description": "Cairo runner compiled to WebAssembly — run Cairo programs and tests from JS (browser, Node, Deno)",
   "type": "module",
   "main": "dist/index.js",
   "types": "dist/index.d.ts",
   "files": [
-    "dist"
+    "dist",
+    "CHANGELOG.md"
   ],
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/shramee/cairo-runner-api.git"
+  },
   "exports": {
     ".": {
       "types": "./dist/index.d.ts",
