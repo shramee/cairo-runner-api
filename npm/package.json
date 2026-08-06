@@ -1,6 +1,6 @@
 {
   "name": "cairo-runner",
-  "version": "0.2.1",
+  "version": "0.3.0",
   "description": "Cairo runner compiled to WebAssembly — run Cairo programs and tests from JS (browser, Node, Deno)",
   "type": "module",
   "main": "dist/index.js",
