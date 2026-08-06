@@ -10,7 +10,6 @@ use cairo_lang_filesystem::{
 };
 use cairo_lang_formatter::cairo_formatter::FormattableInput;
 use cairo_lang_runner::{SierraCasmRunner, StarknetState, casm_run::format_next_item};
-use cairo_lang_semantic::test_utils::get_crate_semantic_diagnostics;
 use cairo_lang_sierra_generator::{
     db::SierraGenGroup,
     program_generator::SierraProgramWithDebug,
@@ -20,7 +19,6 @@ use cairo_lang_starknet::{
     contract::{find_contracts, get_contracts_info},
     starknet_plugin_suite,
 };
-use cairo_lang_utils::Intern;
 use salsa::Database;
 use std::collections::BTreeMap;
 
@@ -71,10 +69,14 @@ pub fn run_cairo_code_in_db(db: &mut RootDatabase, code: String) -> anyhow::Resu
     })
     .with_crates(&[main_crate_input.clone()]);
 
-    if reporter.check(db) {
-        let main_crate_id = main_crate_input.clone().into_crate_long_id(db).intern(db);
-        let semantic_errors = get_crate_semantic_diagnostics(db, main_crate_id).format(db);
-        anyhow::bail!(semantic_errors);
+    let compilation_failed = reporter.check(db);
+    drop(reporter);
+    if compilation_failed {
+        let diagnostics = diagnostics.trim();
+        if diagnostics.is_empty() {
+            anyhow::bail!("Compilation failed without any diagnostics.");
+        }
+        anyhow::bail!(diagnostics.to_owned());
     }
 
     let main_crate_ids = CrateInput::into_crate_ids(db, [main_crate_input]);
@@ -183,6 +185,16 @@ fn main(){// this is some Cairo code
             Err(e) => format!("{}", e),
         };
         assert!(output.contains("Unexpected return type."));
+    }
+
+    #[test]
+    fn test_cairo_code_parser_error_has_diagnostics() {
+        let code = "fn main() {} }";
+        let error = run_cairo_code(code.to_string()).unwrap_err().to_string();
+
+        assert!(!error.trim().is_empty());
+        assert!(error.contains("error["), "unexpected error: {error}");
+        assert!(error.contains(code), "unexpected error: {error}");
     }
 
     #[test]
