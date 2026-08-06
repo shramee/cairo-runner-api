@@ -1,0 +1,39 @@
+{
+  "name": "cairo-runner-wasm",
+  "version": "0.1.0",
+  "description": "Cairo runner compiled to WebAssembly — run Cairo programs and tests from JS (browser, Node, Deno)",
+  "type": "module",
+  "main": "dist/index.js",
+  "types": "dist/index.d.ts",
+  "files": [
+    "dist"
+  ],
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    }
+  },
+  "scripts": {
+    "clean": "node scripts/clean.mjs",
+    "build": "npm run clean && tsc -p tsconfig.json && npm run build:wasm",
+    "build:wasm": "node scripts/build-wasm.mjs",
+    "prepack": "npm run build",
+    "test": "npm run build && vitest run",
+    "typecheck": "tsc -p tsconfig.json --noEmit"
+  },
+  "keywords": [
+    "cairo",
+    "starknet",
+    "wasm",
+    "webassembly",
+    "runner"
+  ],
+  "license": "MIT",
+  "packageManager": "pnpm@10.22.0",
+  "devDependencies": {
+    "@types/node": "^26.1.2",
+    "typescript": "^5.9.3",
+    "vitest": "^3.2.7"
+  }
+}

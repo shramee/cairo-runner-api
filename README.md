@@ -9,6 +9,7 @@ A server runtime for executing [Cairo](https://www.cairo-lang.org/) code, with R
 - **Runners:** Call Cairo compiler, runner and tester functions.
 - **AWS Lambda Integration:** Deploy Cairo execution API as a serverless Lambda function.
 - **Axum Web Server:** Expose Cairo execution as a web API.
+- **WebAssembly:** Compile the runner to wasm and use it from JS (see [`wasm/`](wasm/README.md) and the [`npm`](npm/README.md) package).
 
 ## Project Structure
 
@@ -17,6 +18,8 @@ A server runtime for executing [Cairo](https://www.cairo-lang.org/) code, with R
 - `/corelib` - Cairo core lib code for db.
 - `/lambda` - AWS Lambda Rust implementation and deployment configs.
 - `/types` - Shared response/request types
+- `/wasm` - Cairo runner compiled to WebAssembly (`cairo-runner-wasm`)
+- `/npm` - TypeScript npm package wrapping the wasm runner
 
 ## Getting Started
 
