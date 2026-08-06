@@ -47,11 +47,55 @@ pnpm build  # generates wasm-bindgen glue and compiles TypeScript into dist/
 
 ## Publishing
 
+Requires an npm account logged in locally (`npm login`) with publish access to
+the `cairo-runner` package.
+
+### Prerequisites
+
+- Rust toolchain with the `wasm32-unknown-unknown` target (see
+  [Building the wasm](#building-the-wasm)).
+- `wasm-bindgen-cli` 0.2.125 installed.
+- Node.js 18+ and pnpm.
+
+### Release checklist
+
 ```sh
-pnpm build
-pnpm test
-pnpm pack --dry-run   # verify the generated dist/ package
-pnpm publish
+cd npm
+pnpm build          # rebuild wasm glue + TypeScript into dist/
+pnpm test           # run the test suite against the built wasm
+npm pack --dry-run  # inspect the tarball contents and size
 ```
+
+Verify the dry-run output shows exactly the expected files: `dist/*` (JS, .d.ts,
+wasm, sourcemaps), `README.md`, `LICENSE`, `package.json`. The packaged wasm is
+large (~20 MB unpacked) because it embeds the corelib — this is expected.
+
+### Publish
+
+```sh
+npm publish         # publishes the current version from package.json
+```
+
+### Updating the version
+
+Bump the version first, then publish:
+
+```sh
+npm version patch   # or minor / major
+npm publish
+```
+
+Each publish must have a unique version — npm rejects duplicate versions.
+
+### Smoke-test after publishing
+
+```sh
+mkdir -p /tmp/cairo-smoke && cd /tmp/cairo-smoke
+npm init -y
+npm install cairo-runner
+node -e "import('cairo-runner').then(async m => { await m.init(); const r = await m.run('fn main() -> felt252 { 0x25 }'); console.log(r.message); })"
+```
+
+You should see `Run completed successfully, returning [37]`.
 
 The loader reads the packaged file in Node and uses `fetch` in browser hosts.
