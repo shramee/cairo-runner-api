@@ -17,3 +17,31 @@ jobs:
         run: sudo apt-get update && sudo apt-get install --yes lld
       - name: Run workspace tests
         run: cargo test --workspace --locked
+
+  wasm:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: wasm32-unknown-unknown
+      - name: Install lld
+        run: sudo apt-get update && sudo apt-get install --yes lld
+      - name: Install wasm-bindgen CLI
+        run: cargo install wasm-bindgen-cli --version 0.2.125 --locked
+      - name: Build wasm runner
+        run: cargo build -p cairo-runner-wasm --target wasm32-unknown-unknown --release --locked
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Enable pnpm
+        run: corepack enable
+      - name: Install npm deps
+        working-directory: npm
+        run: pnpm install --frozen-lockfile
+      - name: Build npm package
+        working-directory: npm
+        run: pnpm build
+      - name: Run npm tests
+        working-directory: npm
+        run: pnpm test
