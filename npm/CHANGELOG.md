@@ -7,6 +7,9 @@ All notable changes to the `cairo-runner` npm package.
 ### Changed
 
 - smaller package size with overwritten d.ts const
+- Prevented webpack and other browser bundlers from resolving the optional
+  Node-only `node:fs/promises` import.
+
 ## [0.2.0] - 2026-08-06
 
 ### Changed
