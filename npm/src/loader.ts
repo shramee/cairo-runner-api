@@ -18,7 +18,11 @@ async function readWasm(source: WasmBytesSource): Promise<BufferSource> {
 
   const location = source instanceof URL ? source : new URL(source, import.meta.url);
   if (location.protocol === "file:" && typeof process !== "undefined" && process.versions?.node) {
-    const { readFile } = await import("node:fs/promises");
+    // Keep this optional Node-only dependency opaque to browser bundlers. A
+    // literal `node:` import is resolved by webpack even though this branch can
+    // never run in the browser, causing an UnhandledSchemeError.
+    const nodeFsPromises = "node:fs/promises";
+    const { readFile } = await import(/* webpackIgnore: true */ nodeFsPromises);
     return (await readFile(location)) as Uint8Array<ArrayBuffer>;
   }
 
