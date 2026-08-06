@@ -6,7 +6,7 @@ pub struct CairoRunRequest {
     pub test: Option<bool>,
 }
 
-#[derive(Serialize)]
+#[derive(Serialize, Deserialize)]
 pub struct CairoRunResponse {
     pub message: String,
     pub success: bool,
