@@ -72,6 +72,14 @@ pub fn run_cairo_tests(code: String) -> anyhow::Result<TestsSummary> {
     db_builder.with_default_plugin_suite(starknet_plugin_suite());
     let db = &mut db_builder.build()?;
 
+    run_cairo_tests_in_db(db, code)
+}
+
+/// Runs Cairo tests using an already configured database.
+///
+/// The WebAssembly runner uses this entry point with its embedded virtual
+/// corelib, keeping test compilation and execution identical to the API.
+pub fn run_cairo_tests_in_db(db: &mut RootDatabase, code: String) -> anyhow::Result<TestsSummary> {
     let crate_input = setup_input_string_project(db, code)?;
 
     let mut diagnostics = String::new();
@@ -110,12 +118,12 @@ pub fn run_cairo_tests(code: String) -> anyhow::Result<TestsSummary> {
         print_resource_usage: false,
     };
 
-    Ok(run_tests(
+    run_tests(
         compiled.metadata.named_tests,
         compiled.sierra_program.program,
         compiled.metadata.contracts_info,
         &config,
-    )?)
+    )
 }
 
 /// Updates the test summary with the given test result.
