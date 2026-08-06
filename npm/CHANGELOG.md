@@ -2,6 +2,11 @@
 
 All notable changes to the `cairo-runner` npm package.
 
+## [0.2.1] - 2026-08-06
+
+### Changed
+
+- smaller package size with overwritten d.ts const
 ## [0.2.0] - 2026-08-06
 
 ### Changed

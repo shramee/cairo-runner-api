@@ -2,3 +2,4 @@
 /.npm-cache
 /.pnpm-store
 /.rustup-tmp
+.DS_Store

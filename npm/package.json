@@ -1,6 +1,6 @@
 {
   "name": "cairo-runner",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "description": "Cairo runner compiled to WebAssembly — run Cairo programs and tests from JS (browser, Node, Deno)",
   "type": "module",
   "main": "dist/index.js",
@@ -16,7 +16,8 @@
   },
   "scripts": {
     "clean": "node scripts/clean.mjs",
-    "build": "npm run clean && npm run build:wasm && tsc -p tsconfig.json",
+    "build": "npm run clean && npm run build:wasm && tsc -p tsconfig.json && npm run build:cleanup",
+    "build:cleanup": "echo 'export declare const WASM_BASE64 = \"\";' > dist/generated/cairo_runner_wasm_bg.d.ts",
     "build:wasm": "node scripts/build-wasm.mjs",
     "prepack": "npm run build",
     "test": "npm run build && vitest run",
